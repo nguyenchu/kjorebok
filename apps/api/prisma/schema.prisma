@@ -17,6 +17,11 @@ model User {
   trips        Trip[]
   places       Place[]
   vehicles     Vehicle[]
+  /// Strømprisområde for hjemmelading. Null means the cost estimate uses the
+  /// national average of the areas (docs/kostnad-per-tur.md).
+  priceArea       PriceArea?
+  /// Share of charging done at fast chargers, 0–100. The rest is priced as home.
+  fastChargeShare Int        @default(20)
 }
 
 model Place {
@@ -174,4 +179,46 @@ enum TripMode {
   EBIKE
   CAR
   OTHER
+}
+
+enum PriceArea {
+  NO1
+  NO2
+  NO3
+  NO4
+  NO5
+}
+
+enum EnergyPriceKind {
+  /// Bensin 95, kr/l including all taxes (pump price).
+  PETROL
+  /// Avgiftspliktig diesel, kr/l including all taxes (pump price).
+  DIESEL
+  /// Nord Pool spot price, kr/kWh WITHOUT mva, nettleie and avgifter.
+  ELECTRICITY_SPOT
+}
+
+enum EnergyPriceSource {
+  /// SSB table 09654, monthly national average.
+  SSB
+  /// hvakosterstrommen.no, daily average per price area.
+  SPOT
+}
+
+/// One price for one period, fetched from an open source. Costs are computed
+/// from these when a trip is read, so a late or corrected price fixes old trips.
+model EnergyPrice {
+  id           String            @id @default(cuid())
+  kind         EnergyPriceKind
+  /// "NO" for national prices, NO1–NO5 for electricity.
+  area         String
+  /// First day of the period: the month for SSB, the day for spot.
+  periodStart  DateTime          @db.Date
+  periodEnd    DateTime          @db.Date
+  pricePerUnit Float
+  source       EnergyPriceSource
+  fetchedAt    DateTime          @default(now())
+
+  @@unique([kind, area, periodStart])
+  @@index([kind, area, periodStart])
 }

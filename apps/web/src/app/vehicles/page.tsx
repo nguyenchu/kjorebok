@@ -3,7 +3,16 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { CreateVehicleDto, EnergyType, UpdateVehicleDto, Vehicle, VehicleType } from "@kjorebok/shared";
+import type {
+  CreateVehicleDto,
+  EnergyType,
+  PriceArea,
+  UpdateVehicleDto,
+  UpdateUserSettingsDto,
+  UserSettings,
+  Vehicle,
+  VehicleType,
+} from "@kjorebok/shared";
 
 const TYPE_LABELS: Record<VehicleType, string> = {
   PRIVATE: "Privatbil",
@@ -19,6 +28,18 @@ const ENERGY_LABELS: Record<EnergyType, string> = {
   HYBRID: "Hybrid",
   ELECTRIC: "Elbil",
 };
+
+const PRICE_AREA_LABELS: Record<PriceArea, string> = {
+  NO1: "Østlandet (NO1)",
+  NO2: "Sørlandet (NO2)",
+  NO3: "Midt-Norge (NO3)",
+  NO4: "Nord-Norge (NO4)",
+  NO5: "Vestlandet (NO5)",
+};
+
+const PRICE_AREAS: PriceArea[] = ["NO1", "NO2", "NO3", "NO4", "NO5"];
+
+const FAST_CHARGE_STEPS = [0, 20, 40, 60, 80, 100];
 
 const ENERGY_ORDER: EnergyType[] = ["ELECTRIC", "PETROL", "DIESEL", "HYBRID"];
 
@@ -90,6 +111,7 @@ export default function VehiclesPage() {
   const [form, setForm] = useState<VehicleFormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [settings, setSettings] = useState<UserSettings | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -102,6 +124,11 @@ export default function VehiclesPage() {
       .then(setVehicles)
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+    api
+      .get<UserSettings>("/settings")
+      .then(setSettings)
+      // Settings only refine cost estimates; the page works without them.
+      .catch(() => setSettings(null));
   }, [user, authLoading, router]);
 
   const reload = async () => {
@@ -173,6 +200,20 @@ export default function VehiclesPage() {
       setSaving(false);
     }
   };
+
+  const updateSettings = async (change: UpdateUserSettingsDto) => {
+    if (!settings) return;
+    const previous = settings;
+    setSettings({ ...settings, ...change });
+    try {
+      setSettings(await api.patch<UserSettings>("/settings", change));
+    } catch (e: any) {
+      setSettings(previous);
+      alert(e.message ?? "Kunne ikke lagre innstillingen.");
+    }
+  };
+
+  const hasElectric = vehicles.some((vehicle) => vehicle.energyType === "ELECTRIC");
 
   const handleSetDefault = async (vehicle: Vehicle) => {
     if (vehicle.isDefault) return;
@@ -383,6 +424,93 @@ export default function VehiclesPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {settings && hasElectric && (
+        <div
+          style={{
+            marginTop: "1.5rem",
+            background: "rgba(255,255,255,0.96)",
+            border: "1px solid var(--border)",
+            borderRadius: "16px",
+            padding: "1.1rem 1.2rem",
+            display: "flex",
+            flexDirection: "column",
+            gap: "1rem",
+          }}
+        >
+          <div>
+            <h2 style={{ fontWeight: 800, fontSize: "1.1rem" }}>Strømpris for elbil</h2>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginTop: "0.2rem" }}>
+              Brukes til å anslå hva turene koster. Spotpriser fra hvakosterstrommen.no.
+            </p>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-soft)" }}>
+              Prisområde der du lader hjemme
+            </span>
+            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+              {PRICE_AREAS.map((area) => {
+                const active = settings.priceArea === area;
+                return (
+                  <button
+                    key={area}
+                    type="button"
+                    onClick={() => void updateSettings({ priceArea: active ? null : area })}
+                    style={{
+                      padding: "0.5rem 0.9rem",
+                      borderRadius: "999px",
+                      border: "1px solid var(--border)",
+                      background: active ? "var(--text)" : "rgba(255,255,255,0.92)",
+                      color: active ? "#fff" : "var(--text)",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {PRICE_AREA_LABELS[area]}
+                  </button>
+                );
+              })}
+            </div>
+            {!settings.priceArea && (
+              <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                Uten valgt område brukes snittet for hele landet.
+              </span>
+            )}
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-soft)" }}>
+              Omtrent hvor mye lader du på hurtiglader?
+            </span>
+            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+              {FAST_CHARGE_STEPS.map((share) => {
+                const active = settings.fastChargeShare === share;
+                return (
+                  <button
+                    key={share}
+                    type="button"
+                    onClick={() => void updateSettings({ fastChargeShare: share })}
+                    style={{
+                      padding: "0.5rem 0.9rem",
+                      borderRadius: "999px",
+                      border: "1px solid var(--border)",
+                      background: active ? "var(--text)" : "rgba(255,255,255,0.92)",
+                      color: active ? "#fff" : "var(--text)",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {share} %
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

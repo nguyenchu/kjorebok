@@ -25,7 +25,14 @@ import {
   type CarDevice,
   type PairedDevice,
 } from "@/lib/tripTracker";
-import type { EnergyType, Vehicle, VehicleType } from "@kjorebok/shared";
+import type {
+  EnergyType,
+  PriceArea,
+  UpdateUserSettingsDto,
+  UserSettings,
+  Vehicle,
+  VehicleType,
+} from "@kjorebok/shared";
 
 const TYPE_LABELS: Record<VehicleType, string> = {
   PRIVATE: "Privatbil",
@@ -41,6 +48,18 @@ const ENERGY_LABELS: Record<EnergyType, string> = {
   HYBRID: "Hybrid",
   ELECTRIC: "Elbil",
 };
+
+const PRICE_AREA_LABELS: Record<PriceArea, string> = {
+  NO1: "Østlandet (NO1)",
+  NO2: "Sørlandet (NO2)",
+  NO3: "Midt-Norge (NO3)",
+  NO4: "Nord-Norge (NO4)",
+  NO5: "Vestlandet (NO5)",
+};
+
+const PRICE_AREAS: PriceArea[] = ["NO1", "NO2", "NO3", "NO4", "NO5"];
+
+const FAST_CHARGE_STEPS = [0, 20, 40, 60, 80, 100];
 
 const ENERGY_ORDER: EnergyType[] = ["ELECTRIC", "PETROL", "DIESEL", "HYBRID"];
 
@@ -88,6 +107,7 @@ export default function VehiclesScreen() {
   const [consumption, setConsumption] = useState("");
   /** Vehicle whose energy picker is open on its card. */
   const [energyFor, setEnergyFor] = useState<string | null>(null);
+  const [settings, setSettings] = useState<UserSettings | null>(null);
   const [carDevices, setCarDevices] = useState<CarDevice[]>([]);
   const [pickingFor, setPickingFor] = useState<string | null>(null);
   const [pairedDevices, setPairedDevices] = useState<PairedDevice[]>([]);
@@ -102,6 +122,8 @@ export default function VehiclesScreen() {
         result.map(({ id, label, registration }) => ({ id, label, registration }))
       );
       setCarDevices(await getCarDevices());
+      // Settings only refine cost estimates; the screen works without them.
+      setSettings(await api.get<UserSettings>("/settings").catch(() => null));
       const fallback = result.find((vehicle) => vehicle.isDefault) ?? result[0] ?? null;
       await setSelectedVehicleId(fallback?.id ?? null);
     } catch (error) {
@@ -170,6 +192,20 @@ export default function VehiclesScreen() {
       Alert.alert("Kunne ikke oppdatere", error instanceof Error ? error.message : "Prøv igjen senere.");
     }
   };
+
+  const updateSettings = async (change: UpdateUserSettingsDto) => {
+    if (!settings) return;
+    const previous = settings;
+    setSettings({ ...settings, ...change });
+    try {
+      setSettings(await api.patch<UserSettings>("/settings", change));
+    } catch (error) {
+      setSettings(previous);
+      Alert.alert("Kunne ikke lagre", error instanceof Error ? error.message : "Prøv igjen senere.");
+    }
+  };
+
+  const hasElectric = vehicles.some((vehicle) => vehicle.energyType === "ELECTRIC");
 
   /** Sets only the energy type; the consumption falls back to the default for it. */
   const handleSetEnergy = async (vehicle: Vehicle, next: EnergyType) => {
@@ -414,6 +450,51 @@ export default function VehiclesScreen() {
                 </View>
                 );
             })
+          )}
+
+          {settings && hasElectric && (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Strømpris for elbil</Text>
+              <Text style={[styles.emptyText, { marginBottom: 12 }]}>
+                Brukes til å anslå hva turene koster. Spotpriser fra hvakosterstrommen.no.
+              </Text>
+
+              <Text style={styles.fieldLabel}>Prisområde der du lader hjemme</Text>
+              <View style={styles.typeRow}>
+                {PRICE_AREAS.map((area) => {
+                  const active = settings.priceArea === area;
+                  return (
+                    <TouchableOpacity
+                      key={area}
+                      style={[styles.typeChip, active && styles.typeChipActive]}
+                      onPress={() => void updateSettings({ priceArea: active ? null : area })}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>
+                        {PRICE_AREA_LABELS[area]}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.fieldLabel}>Omtrent hvor mye lader du på hurtiglader?</Text>
+              <View style={styles.typeRow}>
+                {FAST_CHARGE_STEPS.map((share) => {
+                  const active = settings.fastChargeShare === share;
+                  return (
+                    <TouchableOpacity
+                      key={share}
+                      style={[styles.typeChip, active && styles.typeChipActive]}
+                      onPress={() => void updateSettings({ fastChargeShare: share })}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>{share} %</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
           )}
 
           {showForm ? (

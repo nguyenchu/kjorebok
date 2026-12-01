@@ -59,33 +59,54 @@ kjøretøyopplysninger med registreringsnummeret. Må avklares først:
 
 ## Fase 2 – Prisdata
 
-Ny modell `EnergyPrice`:
+**Gjort.** Bygget slik:
+
+Modellen `EnergyPrice` lagrer én pris per type, område og periode
+(`@@unique([kind, area, periodStart])`):
 
 | Felt | Merknad |
 |---|---|
-| `energyType` | `PETROL`, `DIESEL`, `ELECTRICITY_HOME`, `ELECTRICITY_FAST` |
-| `area` | Prisområde `NO1`–`NO5` for strøm, `null` for drivstoff |
-| `periodStart`, `periodEnd` | Måned for drivstoff, døgn eller måned for strøm |
-| `pricePerUnit` | kr per liter eller kWh, inkl. mva |
-| `source` | `SSB`, `SPOT`, `MANUAL` |
-| `final` | `false` for foreløpige eller anslåtte priser |
+| `kind` | `PETROL`, `DIESEL`, `ELECTRICITY_SPOT` |
+| `area` | `"NO"` for drivstoff, `NO1`–`NO5` for strøm |
+| `periodStart`, `periodEnd` | Måned for drivstoff, døgn for strøm |
+| `pricePerUnit` | Drivstoff: kr/l inkl. alt. Spot: kr/kWh **uten** mva, nettleie og avgifter |
+| `source` | `SSB` eller `SPOT` |
 
-Kilder:
+Kilder (alle kontrollert mot de ekte API-ene 2026-12-01):
 
-1. **Bensin og diesel:** SSBs månedlige snittpriser, tabell 09654 ifølge
-   tredjepartskilder (bekreftes på ssb.no). Hentes via SSBs PxWebApi av en jobb
-   én gang i uka. SSB publiserer med forsinkelse, så siste kjente måned brukes
-   for nyere turer, med `final: false`.
-2. **Strøm hjemme:** Spotpris per prisområde og døgn fra hvakosterstrommen.no
-   (vilkår for bruk må sjekkes), pluss et fast påslag for nettleie og avgifter
-   som innstilling. Månedssnitt holder til å begynne med, siden appen ikke vet
-   når bilen ble ladet.
-3. **Hurtiglading:** Fast pris per kWh i kode, som `MILEAGE_RATES`, oppdatert
-   for hånd. Byttes mot AFIR-data fra det nasjonale tilgangspunktet når det
-   finnes.
+1. **Bensin og diesel:** SSB tabell 09654 (bekreftet), bensin 95 og
+   avgiftspliktig diesel, kr/l, nasjonalt månedssnitt. Hentes via PxWebApi v0
+   ([ssb.ts](../apps/api/src/lib/prices/ssb.ts)). De siste 24 månedene hentes
+   hver gang og skrives over, siden SSB kan revidere tall. SSB ligger om lag en
+   måned bak.
+2. **Spotpris:** hvakosterstrommen.no, åpent og gratis, ber om kreditering der
+   prisene vises offentlig. Historikk fra 1. desember 2021
+   ([spot.ts](../apps/api/src/lib/prices/spot.ts)). Lagres som tidsvektet
+   døgnsnitt per område, så både timepriser og 15-minutterspriser blir riktige.
+   Fyller fra siste lagrede dag til i morgen, 90 dager tilbake første gang.
+3. **Hurtiglading, nettleie og elavgift:** faste anslag i
+   [manual.ts](../apps/api/src/lib/prices/manual.ts) med `verified: false`
+   (5 kr/kWh hurtiglading, 0,50 kr/kWh påslag hjemme). Mva 25 %, ikke i NO4.
 
-Brukerinnstillinger (på `User`): `priceArea` (NO1–NO5) og
-`fastChargeShare` (0–100 %, standard 20 %).
+Oppdatering: [refresh.ts](../apps/api/src/lib/prices/refresh.ts) kjører i
+API-prosessen 30 sekunder etter oppstart og deretter hver sjette time. Slås av
+med `PRICE_REFRESH=off`. Manuelt, også for lengre historikk:
+
+```
+pnpm --filter @kjorebok/api prices:refresh --days 400
+```
+
+API:
+
+- `GET /prices` (åpen): nyeste pris av hver type og de faste anslagene.
+- `GET /settings` og `PATCH /settings`: `priceArea` (NO1–NO5 eller tom for
+  landssnitt) og `fastChargeShare` (0–100, standard 20).
+- Innstillingene vises på kjøretøysiden på web og mobil når minst ett kjøretøy
+  er elbil.
+
+Ikke tatt hensyn til ennå: **Norgespris** (fast strømpris mange husstander har
+valgt) og strømstøtte. Begge gjør spotprisen feil for hjemmelading. Det bør bli
+et valg i innstillingene i fase 3.
 
 ## Fase 3 – Beregning
 
