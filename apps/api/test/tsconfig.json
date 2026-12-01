@@ -4,5 +4,5 @@
     "rootDir": "..",
     "noEmit": true
   },
-  "include": [".", "../src", "../scripts/compare-track.ts", "../scripts/reprocess-trips.ts"]
+  "include": [".", "../src", "../scripts/compare-track.ts", "../scripts/reprocess-trips.ts", "../scripts/refresh-prices.ts"]
 }

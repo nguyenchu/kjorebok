@@ -13,6 +13,7 @@ import {
 } from "../lib/kjorebokReport.js";
 import { periodLabel, periodRange, periodSlug, periodYearOf } from "../lib/period.js";
 import { findMatchingPlace } from "../lib/placeMatcher.js";
+import { loadCostCalculator } from "../lib/tripCostLoader.js";
 import {
   insertPoints,
   loadRoute,
@@ -78,7 +79,16 @@ const reportQuerySchema = z
   });
 
 const tripVehicleSelect = {
-  select: { id: true, label: true, registration: true, type: true, isDefault: true },
+  select: {
+    id: true,
+    label: true,
+    registration: true,
+    type: true,
+    isDefault: true,
+    // Needed for the cost estimate.
+    energyType: true,
+    consumption: true,
+  },
 } as const;
 
 const tripDocumentationSelect = {
@@ -234,7 +244,7 @@ async function buildKjorebokReport(
         // say which trip it came from.
         id: true,
         startedAt: true, endedAt: true,
-        distanceMeters: true, startAddress: true, endAddress: true, purpose: true,
+        distanceMeters: true, startAddress: true, endAddress: true, purpose: true, mode: true,
         ...tripDocumentationSelect,
         ...tripEndpointsSelect,
       },
@@ -251,6 +261,8 @@ async function buildKjorebokReport(
 
   if (!user) return null;
   if (filters.vehicleId && !vehicle) return null;
+
+  const costOf = await loadCostCalculator(userId, trips.map((trip) => trip.startedAt));
 
   const rows: KjorebokRow[] = trips.map((trip) => {
     const enriched = attachPlaces(trip, places);
@@ -269,6 +281,7 @@ async function buildKjorebokReport(
       odometerEnd: enriched.odometerEnd,
       distanceMeters: enriched.distanceMeters,
       allowance: calculateAllowance(enriched.distanceMeters, periodYearOf(enriched.startedAt)),
+      cost: costOf(enriched, enriched.vehicle),
     };
   });
 
@@ -356,7 +369,8 @@ export async function tripRoutes(app: FastifyInstance) {
       }),
       loadUserPlaces(userId),
     ]);
-    return reply.send(trips.map((t) => attachPlaces(t, places)));
+    const costOf = await loadCostCalculator(userId, trips.map((trip) => trip.startedAt));
+    return reply.send(trips.map((t) => ({ ...attachPlaces(t, places), cost: costOf(t, t.vehicle) })));
   });
 
   // Get single trip with route
@@ -377,7 +391,8 @@ export async function tripRoutes(app: FastifyInstance) {
     // A processed trip draws its smoothed line; one still running, its raw fixes.
     const { track, ...trip } = stored;
     const route = trackToRoute(track) ?? (await loadRoute(prisma, id));
-    return reply.send({ ...attachPlaces(trip, places), route });
+    const costOf = await loadCostCalculator(userId, [trip.startedAt]);
+    return reply.send({ ...attachPlaces(trip, places), route, cost: costOf(trip, trip.vehicle) });
   });
 
   // Start a new trip
@@ -506,7 +521,9 @@ export async function tripRoutes(app: FastifyInstance) {
         ...tripDocumentationSelect,
       },
     });
-    return reply.send(updated);
+    // Mode and vehicle both change the estimate, so send it fresh.
+    const costOf = await loadCostCalculator(userId, [updated.startedAt]);
+    return reply.send({ ...updated, cost: costOf(updated, updated.vehicle) });
   });
 
   // Delete a trip

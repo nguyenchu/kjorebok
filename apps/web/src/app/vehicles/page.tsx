@@ -3,7 +3,17 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { CreateVehicleDto, UpdateVehicleDto, Vehicle, VehicleType } from "@kjorebok/shared";
+import type {
+  CreateVehicleDto,
+  ElectricityPlan,
+  EnergyType,
+  PriceArea,
+  UpdateVehicleDto,
+  UpdateUserSettingsDto,
+  UserSettings,
+  Vehicle,
+  VehicleType,
+} from "@kjorebok/shared";
 
 const TYPE_LABELS: Record<VehicleType, string> = {
   PRIVATE: "Privatbil",
@@ -12,6 +22,59 @@ const TYPE_LABELS: Record<VehicleType, string> = {
 };
 
 const TYPE_ORDER: VehicleType[] = ["PRIVATE", "COMPANY", "WORK"];
+
+const ENERGY_LABELS: Record<EnergyType, string> = {
+  PETROL: "Bensin",
+  DIESEL: "Diesel",
+  HYBRID: "Hybrid",
+  ELECTRIC: "Elbil",
+};
+
+const PRICE_AREA_LABELS: Record<PriceArea, string> = {
+  NO1: "Østlandet (NO1)",
+  NO2: "Sørlandet (NO2)",
+  NO3: "Midt-Norge (NO3)",
+  NO4: "Nord-Norge (NO4)",
+  NO5: "Vestlandet (NO5)",
+};
+
+const PRICE_AREAS: PriceArea[] = ["NO1", "NO2", "NO3", "NO4", "NO5"];
+
+const FAST_CHARGE_STEPS = [0, 20, 40, 60, 80, 100];
+
+const ELECTRICITY_PLAN_LABELS: Record<ElectricityPlan, string> = {
+  SPOT: "Spotpris med strømstøtte",
+  NORGESPRIS: "Norgespris",
+};
+
+const ELECTRICITY_PLANS: ElectricityPlan[] = ["SPOT", "NORGESPRIS"];
+
+const ENERGY_ORDER: EnergyType[] = ["ELECTRIC", "PETROL", "DIESEL", "HYBRID"];
+
+function consumptionUnit(energyType: EnergyType): string {
+  return energyType === "ELECTRIC" ? "kWh/100 km" : "l/100 km";
+}
+
+function formatNumber(value: number): string {
+  return value.toLocaleString("nb-NO", { maximumFractionDigits: 1 });
+}
+
+/** "Elbil · 18 kWh/100 km (standard)", or null when no energy type is set. */
+function describeEnergy(vehicle: Vehicle): string | null {
+  if (!vehicle.energyType) return null;
+  const value = vehicle.consumption ?? vehicle.defaultConsumption;
+  const suffix = vehicle.consumption === null ? " (standard)" : "";
+  const consumption = value === null ? "" : ` · ${formatNumber(value)} ${consumptionUnit(vehicle.energyType)}${suffix}`;
+  return `${ENERGY_LABELS[vehicle.energyType]}${consumption}`;
+}
+
+/** Accepts both "6,5" and "6.5". Empty means "use the default". */
+function parseConsumption(input: string): number | null | "invalid" {
+  const trimmed = input.trim().replace(",", ".");
+  if (!trimmed) return null;
+  const value = Number(trimmed);
+  return Number.isFinite(value) && value > 0 ? value : "invalid";
+}
 
 const REGISTRATION_PATTERN = /^[A-ZÆØÅ]{2}\s?\d{5}$/;
 
@@ -25,6 +88,9 @@ interface VehicleFormState {
   registration: string;
   type: VehicleType;
   isDefault: boolean;
+  energyType: EnergyType | null;
+  /** Kept as text so "6," can be typed on the way to "6,5". */
+  consumption: string;
 }
 
 const EMPTY_FORM: VehicleFormState = {
@@ -33,6 +99,8 @@ const EMPTY_FORM: VehicleFormState = {
   registration: "",
   type: "PRIVATE",
   isDefault: false,
+  energyType: null,
+  consumption: "",
 };
 
 const inputStyle = {
@@ -51,6 +119,7 @@ export default function VehiclesPage() {
   const [form, setForm] = useState<VehicleFormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [settings, setSettings] = useState<UserSettings | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -63,6 +132,11 @@ export default function VehiclesPage() {
       .then(setVehicles)
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+    api
+      .get<UserSettings>("/settings")
+      .then(setSettings)
+      // Settings only refine cost estimates; the page works without them.
+      .catch(() => setSettings(null));
   }, [user, authLoading, router]);
 
   const reload = async () => {
@@ -78,6 +152,8 @@ export default function VehiclesPage() {
       registration: vehicle.registration,
       type: vehicle.type,
       isDefault: vehicle.isDefault,
+      energyType: vehicle.energyType,
+      consumption: vehicle.consumption === null ? "" : formatNumber(vehicle.consumption),
     });
   const closeForm = () => setForm(null);
 
@@ -95,6 +171,11 @@ export default function VehiclesPage() {
       alert("Registreringsnummeret må være to bokstaver og fem siffer, for eksempel AB 12345.");
       return;
     }
+    const consumption = form.energyType ? parseConsumption(form.consumption) : null;
+    if (consumption === "invalid") {
+      alert("Forbruket må være et tall, for eksempel 6,5.");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -104,6 +185,8 @@ export default function VehiclesPage() {
           registration,
           type: form.type,
           isDefault: form.isDefault,
+          energyType: form.energyType,
+          consumption,
         };
         await api.patch<Vehicle>(`/vehicles/${form.id}`, body);
       } else {
@@ -112,6 +195,8 @@ export default function VehiclesPage() {
           registration,
           type: form.type,
           isDefault: form.isDefault,
+          energyType: form.energyType,
+          consumption,
         };
         await api.post<Vehicle>("/vehicles", body);
       }
@@ -123,6 +208,20 @@ export default function VehiclesPage() {
       setSaving(false);
     }
   };
+
+  const updateSettings = async (change: UpdateUserSettingsDto) => {
+    if (!settings) return;
+    const previous = settings;
+    setSettings({ ...settings, ...change });
+    try {
+      setSettings(await api.patch<UserSettings>("/settings", change));
+    } catch (e: any) {
+      setSettings(previous);
+      alert(e.message ?? "Kunne ikke lagre innstillingen.");
+    }
+  };
+
+  const hasElectric = vehicles.some((vehicle) => vehicle.energyType === "ELECTRIC");
 
   const handleSetDefault = async (vehicle: Vehicle) => {
     if (vehicle.isDefault) return;
@@ -276,6 +375,9 @@ export default function VehiclesPage() {
                 <div style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
                   {vehicle.registration} · {TYPE_LABELS[vehicle.type]}
                 </div>
+                <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginTop: "0.15rem" }}>
+                  {describeEnergy(vehicle) ?? "Drivstoff ikke valgt – kostnad per tur vises ikke"}
+                </div>
               </div>
               <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                 {!vehicle.isDefault && (
@@ -330,6 +432,123 @@ export default function VehiclesPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {settings && hasElectric && (
+        <div
+          style={{
+            marginTop: "1.5rem",
+            background: "rgba(255,255,255,0.96)",
+            border: "1px solid var(--border)",
+            borderRadius: "16px",
+            padding: "1.1rem 1.2rem",
+            display: "flex",
+            flexDirection: "column",
+            gap: "1rem",
+          }}
+        >
+          <div>
+            <h2 style={{ fontWeight: 800, fontSize: "1.1rem" }}>Strømpris for elbil</h2>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginTop: "0.2rem" }}>
+              Brukes til å anslå hva turene koster. Spotpriser fra hvakosterstrommen.no.
+            </p>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-soft)" }}>
+              Strømavtale hjemme
+            </span>
+            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+              {ELECTRICITY_PLANS.map((plan) => {
+                const active = settings.electricityPlan === plan;
+                return (
+                  <button
+                    key={plan}
+                    type="button"
+                    onClick={() => void updateSettings({ electricityPlan: plan })}
+                    style={{
+                      padding: "0.5rem 0.9rem",
+                      borderRadius: "999px",
+                      border: "1px solid var(--border)",
+                      background: active ? "var(--text)" : "rgba(255,255,255,0.92)",
+                      color: active ? "#fff" : "var(--text)",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {ELECTRICITY_PLAN_LABELS[plan]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-soft)" }}>
+              Prisområde der du lader hjemme
+            </span>
+            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+              {PRICE_AREAS.map((area) => {
+                const active = settings.priceArea === area;
+                return (
+                  <button
+                    key={area}
+                    type="button"
+                    onClick={() => void updateSettings({ priceArea: active ? null : area })}
+                    style={{
+                      padding: "0.5rem 0.9rem",
+                      borderRadius: "999px",
+                      border: "1px solid var(--border)",
+                      background: active ? "var(--text)" : "rgba(255,255,255,0.92)",
+                      color: active ? "#fff" : "var(--text)",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {PRICE_AREA_LABELS[area]}
+                  </button>
+                );
+              })}
+            </div>
+            {!settings.priceArea && (
+              <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                Uten valgt område brukes snittet for hele landet.
+              </span>
+            )}
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-soft)" }}>
+              Omtrent hvor mye lader du på hurtiglader?
+            </span>
+            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+              {FAST_CHARGE_STEPS.map((share) => {
+                const active = settings.fastChargeShare === share;
+                return (
+                  <button
+                    key={share}
+                    type="button"
+                    onClick={() => void updateSettings({ fastChargeShare: share })}
+                    style={{
+                      padding: "0.5rem 0.9rem",
+                      borderRadius: "999px",
+                      border: "1px solid var(--border)",
+                      background: active ? "var(--text)" : "rgba(255,255,255,0.92)",
+                      color: active ? "#fff" : "var(--text)",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {share} %
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
@@ -441,6 +660,66 @@ export default function VehiclesPage() {
                   ))}
                 </div>
               </div>
+
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-soft)" }}>
+                  Drivstoff
+                </span>
+                <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                  {ENERGY_ORDER.map((option) => {
+                    const active = form.energyType === option;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        // Litres and kWh are different units, so a new type starts empty.
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            energyType: active ? null : option,
+                            consumption: active || form.energyType !== option ? "" : form.consumption,
+                          })
+                        }
+                        style={{
+                          padding: "0.5rem 0.9rem",
+                          borderRadius: "999px",
+                          border: "1px solid var(--border)",
+                          background: active ? "var(--text)" : "rgba(255,255,255,0.92)",
+                          color: active ? "#fff" : "var(--text)",
+                          fontSize: "0.85rem",
+                          fontWeight: 600,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {ENERGY_LABELS[option]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                  Brukes til å anslå hva turene koster. Du registrerer aldri tanking eller lading.
+                </span>
+              </div>
+
+              {form.energyType && (
+                <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                  <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-soft)" }}>
+                    Forbruk ({consumptionUnit(form.energyType)})
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={form.consumption}
+                    onChange={(e) => setForm({ ...form, consumption: e.target.value })}
+                    placeholder="Tomt = standard"
+                    maxLength={6}
+                    style={inputStyle}
+                  />
+                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                    Valgfritt. La feltet stå tomt for å bruke et typisk forbruk.
+                  </span>
+                </label>
+              )}
 
               <label style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                 <input

@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { REGISTRATION_PATTERN, normalizeRegistration } from "../lib/registration.js";
+import { ENERGY_TYPES, consumptionError, defaultConsumption } from "../lib/energy.js";
 
 const vehicleSelect = {
   id: true,
@@ -9,7 +10,19 @@ const vehicleSelect = {
   registration: true,
   type: true,
   isDefault: true,
+  energyType: true,
+  consumption: true,
 } as const;
+
+type SelectedVehicle = {
+  energyType: (typeof ENERGY_TYPES)[number] | null;
+  consumption: number | null;
+};
+
+/** Adds the default the clients show when the user has not entered a consumption. */
+function withDefaults<T extends SelectedVehicle>(vehicle: T) {
+  return { ...vehicle, defaultConsumption: defaultConsumption(vehicle.energyType) };
+}
 
 const registrationSchema = z
   .string()
@@ -24,6 +37,8 @@ const createVehicleSchema = z.object({
   registration: registrationSchema,
   type: z.enum(["PRIVATE", "COMPANY", "WORK"]).optional(),
   isDefault: z.boolean().optional(),
+  energyType: z.enum(ENERGY_TYPES).nullable().optional(),
+  consumption: z.number().finite().nullable().optional(),
 });
 
 const updateVehicleSchema = z.object({
@@ -31,6 +46,8 @@ const updateVehicleSchema = z.object({
   registration: registrationSchema.optional(),
   type: z.enum(["PRIVATE", "COMPANY", "WORK"]).optional(),
   isDefault: z.boolean().optional(),
+  energyType: z.enum(ENERGY_TYPES).nullable().optional(),
+  consumption: z.number().finite().nullable().optional(),
 });
 
 /** Exactly one vehicle per user carries isDefault, so new trips have somewhere to go. */
@@ -51,13 +68,18 @@ export async function vehicleRoutes(app: FastifyInstance) {
       orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
       select: vehicleSelect,
     });
-    return reply.send(vehicles);
+    return reply.send(vehicles.map(withDefaults));
   });
 
   app.post("/vehicles", auth, async (request, reply) => {
     const userId = (request.user as any).sub;
     const body = createVehicleSchema.safeParse(request.body);
     if (!body.success) return reply.status(400).send({ error: body.error.flatten() });
+
+    const energyType = body.data.energyType ?? null;
+    const consumption = body.data.consumption ?? null;
+    const energyError = consumptionError(energyType, consumption);
+    if (energyError) return reply.status(400).send({ error: energyError });
 
     const duplicate = await prisma.vehicle.findFirst({
       where: { userId, registration: body.data.registration },
@@ -73,12 +95,14 @@ export async function vehicleRoutes(app: FastifyInstance) {
         registration: body.data.registration,
         type: body.data.type ?? "PRIVATE",
         isDefault: body.data.isDefault ?? isFirst,
+        energyType,
+        consumption,
       },
       select: vehicleSelect,
     });
     if (vehicle.isDefault) await clearOtherDefaults(userId, vehicle.id);
 
-    return reply.status(201).send(vehicle);
+    return reply.status(201).send(withDefaults(vehicle));
   });
 
   app.patch("/vehicles/:id", auth, async (request, reply) => {
@@ -98,14 +122,28 @@ export async function vehicleRoutes(app: FastifyInstance) {
       if (duplicate) return reply.status(409).send({ error: "Kjøretøyet er allerede registrert" });
     }
 
+    // A consumption is only meaningful for the energy type it was entered for:
+    // litres and kWh are different units, so changing type without a new value
+    // falls back to the default rather than reading 6.5 l as 6.5 kWh.
+    const energyType = body.data.energyType !== undefined ? body.data.energyType : existing.energyType;
+    const energyChanged = body.data.energyType !== undefined && body.data.energyType !== existing.energyType;
+    const consumption =
+      body.data.consumption !== undefined
+        ? body.data.consumption
+        : energyChanged
+          ? null
+          : existing.consumption;
+    const energyError = consumptionError(energyType, consumption);
+    if (energyError) return reply.status(400).send({ error: energyError });
+
     const vehicle = await prisma.vehicle.update({
       where: { id },
-      data: body.data,
+      data: { ...body.data, energyType, consumption },
       select: vehicleSelect,
     });
     if (vehicle.isDefault) await clearOtherDefaults(userId, vehicle.id);
 
-    return reply.send(vehicle);
+    return reply.send(withDefaults(vehicle));
   });
 
   app.delete("/vehicles/:id", auth, async (request, reply) => {

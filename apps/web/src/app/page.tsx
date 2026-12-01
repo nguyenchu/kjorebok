@@ -55,6 +55,11 @@ function formatMotion(
   return parts.join(" · ");
 }
 
+/** Whole kroner: an estimate shown to the øre would claim more than it knows. */
+function formatCost(amount: number): string {
+  return `${Math.round(amount).toLocaleString("nb-NO")} kr`;
+}
+
 function formatDuration(start: string, end: string | null) {
   if (!end) return "Pågår...";
   const s = new Date(start);
@@ -183,8 +188,9 @@ export default function DashboardPage() {
 
   const handleMode = async (id: string, mode: TripMode) => {
     try {
-      await api.patch(`/trips/${id}`, { mode });
-      setTrips((prev) => prev.map((t) => t.id === id ? { ...t, mode } : t));
+      const updated = await api.patch<Trip>(`/trips/${id}`, { mode });
+      // A walk has no fuel cost; a car trip may now have one.
+      setTrips((prev) => prev.map((t) => t.id === id ? { ...t, mode, cost: updated.cost } : t));
     } catch (e: any) {
       alert(e.message ?? "Kunne ikke oppdatere turtype.");
     }
@@ -859,6 +865,14 @@ export default function DashboardPage() {
                       <div style={{ fontWeight: 800, fontSize: "1.25rem", letterSpacing: "-0.03em" }}>
                         {formatDistance(trip.distanceMeters)}
                       </div>
+                      {trip.cost && (
+                        <div
+                          title={`Anslag: ${trip.cost.energyUsed.toLocaleString("nb-NO")} ${trip.cost.unit} à ${trip.cost.pricePerUnit.toLocaleString("nb-NO")} kr`}
+                          style={{ color: "var(--text-muted)", fontSize: "0.85rem", fontWeight: 600 }}
+                        >
+                          ≈ {formatCost(trip.cost.amount)}
+                        </div>
+                      )}
                       <div
                         style={{
                           display: "inline-flex",
