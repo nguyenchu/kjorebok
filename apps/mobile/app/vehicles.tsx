@@ -26,6 +26,7 @@ import {
   type PairedDevice,
 } from "@/lib/tripTracker";
 import type {
+  ElectricityPlan,
   EnergyType,
   PriceArea,
   UpdateUserSettingsDto,
@@ -60,6 +61,13 @@ const PRICE_AREA_LABELS: Record<PriceArea, string> = {
 const PRICE_AREAS: PriceArea[] = ["NO1", "NO2", "NO3", "NO4", "NO5"];
 
 const FAST_CHARGE_STEPS = [0, 20, 40, 60, 80, 100];
+
+const ELECTRICITY_PLAN_LABELS: Record<ElectricityPlan, string> = {
+  SPOT: "Spotpris med strømstøtte",
+  NORGESPRIS: "Norgespris",
+};
+
+const ELECTRICITY_PLANS: ElectricityPlan[] = ["SPOT", "NORGESPRIS"];
 
 const ENERGY_ORDER: EnergyType[] = ["ELECTRIC", "PETROL", "DIESEL", "HYBRID"];
 
@@ -458,6 +466,25 @@ export default function VehiclesScreen() {
               <Text style={[styles.emptyText, { marginBottom: 12 }]}>
                 Brukes til å anslå hva turene koster. Spotpriser fra hvakosterstrommen.no.
               </Text>
+
+              <Text style={styles.fieldLabel}>Strømavtale hjemme</Text>
+              <View style={styles.typeRow}>
+                {ELECTRICITY_PLANS.map((plan) => {
+                  const active = settings.electricityPlan === plan;
+                  return (
+                    <TouchableOpacity
+                      key={plan}
+                      style={[styles.typeChip, active && styles.typeChipActive]}
+                      onPress={() => void updateSettings({ electricityPlan: plan })}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>
+                        {ELECTRICITY_PLAN_LABELS[plan]}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
 
               <Text style={styles.fieldLabel}>Prisområde der du lader hjemme</Text>
               <View style={styles.typeRow}>

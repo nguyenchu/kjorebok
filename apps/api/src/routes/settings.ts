@@ -3,11 +3,12 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { PRICE_AREAS } from "../lib/prices/spot.js";
 
-const settingsSelect = { priceArea: true, fastChargeShare: true } as const;
+const settingsSelect = { priceArea: true, fastChargeShare: true, electricityPlan: true } as const;
 
 const updateSettingsSchema = z.object({
   priceArea: z.enum(PRICE_AREAS).nullable().optional(),
   fastChargeShare: z.number().int().min(0).max(100).optional(),
+  electricityPlan: z.enum(["SPOT", "NORGESPRIS"]).optional(),
 });
 
 /** Per-user choices that cost estimates depend on. */

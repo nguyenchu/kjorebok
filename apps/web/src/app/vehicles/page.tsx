@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type {
   CreateVehicleDto,
+  ElectricityPlan,
   EnergyType,
   PriceArea,
   UpdateVehicleDto,
@@ -40,6 +41,13 @@ const PRICE_AREA_LABELS: Record<PriceArea, string> = {
 const PRICE_AREAS: PriceArea[] = ["NO1", "NO2", "NO3", "NO4", "NO5"];
 
 const FAST_CHARGE_STEPS = [0, 20, 40, 60, 80, 100];
+
+const ELECTRICITY_PLAN_LABELS: Record<ElectricityPlan, string> = {
+  SPOT: "Spotpris med strømstøtte",
+  NORGESPRIS: "Norgespris",
+};
+
+const ELECTRICITY_PLANS: ElectricityPlan[] = ["SPOT", "NORGESPRIS"];
 
 const ENERGY_ORDER: EnergyType[] = ["ELECTRIC", "PETROL", "DIESEL", "HYBRID"];
 
@@ -445,6 +453,36 @@ export default function VehiclesPage() {
             <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginTop: "0.2rem" }}>
               Brukes til å anslå hva turene koster. Spotpriser fra hvakosterstrommen.no.
             </p>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-soft)" }}>
+              Strømavtale hjemme
+            </span>
+            <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+              {ELECTRICITY_PLANS.map((plan) => {
+                const active = settings.electricityPlan === plan;
+                return (
+                  <button
+                    key={plan}
+                    type="button"
+                    onClick={() => void updateSettings({ electricityPlan: plan })}
+                    style={{
+                      padding: "0.5rem 0.9rem",
+                      borderRadius: "999px",
+                      border: "1px solid var(--border)",
+                      background: active ? "var(--text)" : "rgba(255,255,255,0.92)",
+                      color: active ? "#fff" : "var(--text)",
+                      fontSize: "0.85rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {ELECTRICITY_PLAN_LABELS[plan]}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>

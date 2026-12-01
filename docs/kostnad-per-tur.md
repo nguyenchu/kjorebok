@@ -110,18 +110,41 @@ et valg i innstillingene i fase 3.
 
 ## Fase 3 – Beregning
 
-Ren funksjon i `apps/api/src/lib/tripCost.ts`, testet som `rates`:
+**Gjort.** Ren funksjon i [tripCost.ts](../apps/api/src/lib/tripCost.ts),
+testet i `test/tripCost.test.ts`:
 
 ```ts
-calculateTripCost(trip, vehicle, prices, settings): TripCost | null
-// TripCost = { amount, energyUsed, unit, pricePerUnit, sources, final }
+calculateTripCost(trip, vehicle, settings, prices): TripCost | null
+// TripCost = { amount, energyUsed, unit, pricePerUnit, final, verified, consumptionIsDefault }
 ```
 
-- `null` når bilen mangler `energyType` eller turen ikke er en biltur
-  (`mode !== CAR`).
-- Årstidsfaktor på forbruket, sterkest for elbil (for eksempel +25 % i
-  desember–februar), som en konstant tabell til å begynne med.
-- Typer i `packages/shared/src/types` slik at web og mobil viser det samme.
+- `null` for turer som ikke er med bil, kjøretøy uten `energyType`, eller når
+  ingen pris finnes.
+- Turens dato regnes i norsk tid (en tur 00:30 hører til den dagen).
+- **Drivstoff:** SSB-pris for turens måned. Mangler den, brukes nyeste måned
+  inntil ett år tilbake, og `final` blir `false`. Hybrid regnes som bensin.
+- **Strøm hjemme, spot:** dagens spotpris for prisområdet (snittet av
+  områdene uten valgt område), minus strømstøtte (90 % over terskelen),
+  pluss nettleie og elavgift, pluss mva (ikke NO4). Mangler dagen, brukes
+  nærmeste tidligere dag inntil 31 dager tilbake.
+- **Strøm hjemme, Norgespris:** fast 40 øre/kWh uten mva, pluss nettleie og
+  mva. Trenger ingen spotpris.
+- **Hurtiglading** blandes inn etter brukerens andel.
+- **Årstidsfaktor** på forbruket: elbil +25 % i desember–februar, +15 % i mars
+  og november, +5 % i april og oktober. Drivstoff +10 % om vinteren.
+- `verified: false` når et anslag som er lagt inn for hånd og ikke kontrollert,
+  inngår (nettleie, hurtiglading, Norgespris, terskelen for strømstøtte).
+
+[snapshot.ts](../apps/api/src/lib/prices/snapshot.ts) henter alle prisene en
+periode trenger i to spørringer, så en rapport med mange turer ikke spør per
+tur.
+
+Brukeren kan velge strømavtale (`electricityPlan`: `SPOT` eller `NORGESPRIS`)
+i innstillingene for strømpris på web og mobil.
+
+Kjente forenklinger: strømstøtte regnes mot døgnsnittet, ikke time for time,
+så den blir litt for lav på dager med høye topper. Norgespris brukes også for
+turer før ordningen startet 1.10.2025.
 
 ## Fase 4 – Visning
 

@@ -22,6 +22,8 @@ model User {
   priceArea       PriceArea?
   /// Share of charging done at fast chargers, 0–100. The rest is priced as home.
   fastChargeShare Int        @default(20)
+  /// How the user pays for electricity at home.
+  electricityPlan ElectricityPlan @default(SPOT)
 }
 
 model Place {
@@ -187,6 +189,13 @@ enum PriceArea {
   NO3
   NO4
   NO5
+}
+
+enum ElectricityPlan {
+  /// Spot price with strømstøtte.
+  SPOT
+  /// The state's fixed price; no strømstøtte.
+  NORGESPRIS
 }
 
 enum EnergyPriceKind {
