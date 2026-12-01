@@ -25,7 +25,7 @@ export async function loadCostCalculator(userId: string, startedAts: Date[]): Pr
   const [settings, prices] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { priceArea: true, fastChargeShare: true, electricityPlan: true },
+      select: { priceArea: true, fastChargeShare: true, electricityPlan: true, homeChargePrice: true },
     }),
     loadPriceSnapshot(from, to),
   ]);

@@ -6,7 +6,12 @@ const prices = (fuel: Record<string, number> = {}, spot: Record<string, number> 
   spot: new Map(Object.entries(spot)),
 });
 
-const spotSettings: CostSettings = { priceArea: "NO1", fastChargeShare: 0, electricityPlan: "SPOT" };
+const spotSettings: CostSettings = {
+  priceArea: "NO1",
+  fastChargeShare: 0,
+  electricityPlan: "SPOT",
+  homeChargePrice: null,
+};
 
 /** 100 km on a summer day, so the season factor is 1. */
 const june = { distanceMeters: 100_000, startedAt: new Date("2026-06-15T08:00:00Z"), mode: "CAR" };
@@ -112,6 +117,35 @@ describe("calculateTripCost – electric", () => {
     );
     // Average 0.4, below the threshold: (0.4 + 0.5) × 1.25 = 1.125
     expect(cost?.amount).toBeCloseTo(22.5);
+  });
+
+  it("uses a shared charger's fixed price as it is", () => {
+    const cost = calculateTripCost(
+      june,
+      ev,
+      { ...spotSettings, electricityPlan: "FIXED", homeChargePrice: 3.5 },
+      prices()
+    );
+    // 20 kWh × 3.50 kr; no nettleie, mva or strømstøtte on top, and no spot needed.
+    expect(cost).toMatchObject({ amount: 70, pricePerUnit: 3.5, final: true, verified: true });
+  });
+
+  it("adds a shared charger's påslag to spot with mva, without strømstøtte", () => {
+    const cost = calculateTripCost(
+      june,
+      ev,
+      { ...spotSettings, electricityPlan: "SPOT_MARKUP", homeChargePrice: 0.5 },
+      prices({}, { "NO1:2026-06-15": 2.0 })
+    );
+    // 2.00 × 1.25 + 0.50 = 3.00 kr/kWh, even though 2 kr is far above the strømstøtte threshold.
+    expect(cost?.pricePerUnit).toBe(3);
+    expect(cost?.amount).toBe(60);
+  });
+
+  it("has no estimate for a shared-charger plan without a price", () => {
+    expect(
+      calculateTripCost(june, ev, { ...spotSettings, electricityPlan: "FIXED" }, prices())
+    ).toBeNull();
   });
 
   it("borrows an earlier day when the trip's day has no spot price", () => {

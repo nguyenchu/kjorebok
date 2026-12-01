@@ -65,9 +65,22 @@ const FAST_CHARGE_STEPS = [0, 20, 40, 60, 80, 100];
 const ELECTRICITY_PLAN_LABELS: Record<ElectricityPlan, string> = {
   SPOT: "Spotpris med strømstøtte",
   NORGESPRIS: "Norgespris",
+  FIXED: "Fast pris (felles lader)",
+  SPOT_MARKUP: "Spot + påslag (felles lader)",
 };
 
-const ELECTRICITY_PLANS: ElectricityPlan[] = ["SPOT", "NORGESPRIS"];
+const ELECTRICITY_PLANS: ElectricityPlan[] = ["SPOT", "NORGESPRIS", "FIXED", "SPOT_MARKUP"];
+
+/** Plans billed by a shared charger such as PlugPay, which need the user's own price. */
+function needsHomePrice(plan: ElectricityPlan): boolean {
+  return plan === "FIXED" || plan === "SPOT_MARKUP";
+}
+
+/** Accepts "3,5" and "3.5"; a påslag may be 0. */
+function parsePrice(input: string): number | null {
+  const value = Number(input.trim().replace(",", "."));
+  return input.trim() !== "" && Number.isFinite(value) && value >= 0 ? value : null;
+}
 
 const ENERGY_ORDER: EnergyType[] = ["ELECTRIC", "PETROL", "DIESEL", "HYBRID"];
 
@@ -116,6 +129,9 @@ export default function VehiclesScreen() {
   /** Vehicle whose energy picker is open on its card. */
   const [energyFor, setEnergyFor] = useState<string | null>(null);
   const [settings, setSettings] = useState<UserSettings | null>(null);
+  /** A plan picked that needs a price, shown until the price is saved with it. */
+  const [pendingPlan, setPendingPlan] = useState<ElectricityPlan | null>(null);
+  const [priceDraft, setPriceDraft] = useState("");
   const [carDevices, setCarDevices] = useState<CarDevice[]>([]);
   const [pickingFor, setPickingFor] = useState<string | null>(null);
   const [pairedDevices, setPairedDevices] = useState<PairedDevice[]>([]);
@@ -211,6 +227,30 @@ export default function VehiclesScreen() {
       setSettings(previous);
       Alert.alert("Kunne ikke lagre", error instanceof Error ? error.message : "Prøv igjen senere.");
     }
+  };
+
+  const shownPlan = pendingPlan ?? settings?.electricityPlan ?? "SPOT";
+
+  const choosePlan = (plan: ElectricityPlan) => {
+    if (!settings) return;
+    if (needsHomePrice(plan)) {
+      // Saved together with its price, since the API refuses one without the other.
+      setPendingPlan(plan);
+      setPriceDraft(settings.homeChargePrice === null ? "" : String(settings.homeChargePrice).replace(".", ","));
+      return;
+    }
+    setPendingPlan(null);
+    void updateSettings({ electricityPlan: plan });
+  };
+
+  const saveHomePrice = () => {
+    const price = parsePrice(priceDraft);
+    if (price === null) {
+      Alert.alert("Ugyldig pris", "Skriv prisen som et tall, for eksempel 3,50.");
+      return;
+    }
+    setPendingPlan(null);
+    void updateSettings({ electricityPlan: shownPlan, homeChargePrice: price });
   };
 
   const hasElectric = vehicles.some((vehicle) => vehicle.energyType === "ELECTRIC");
@@ -470,12 +510,12 @@ export default function VehiclesScreen() {
               <Text style={styles.fieldLabel}>Strømavtale hjemme</Text>
               <View style={styles.typeRow}>
                 {ELECTRICITY_PLANS.map((plan) => {
-                  const active = settings.electricityPlan === plan;
+                  const active = shownPlan === plan;
                   return (
                     <TouchableOpacity
                       key={plan}
                       style={[styles.typeChip, active && styles.typeChipActive]}
-                      onPress={() => void updateSettings({ electricityPlan: plan })}
+                      onPress={() => choosePlan(plan)}
                       activeOpacity={0.8}
                     >
                       <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>
@@ -485,6 +525,36 @@ export default function VehiclesScreen() {
                   );
                 })}
               </View>
+
+              {needsHomePrice(shownPlan) &&
+                (pendingPlan ? (
+                  <>
+                    <Text style={styles.fieldLabel}>
+                      {shownPlan === "FIXED"
+                        ? "Pris per kWh, inkl. mva"
+                        : "Påslag per kWh på toppen av spot, inkl. mva"}
+                    </Text>
+                    <TextInput
+                      style={styles.input}
+                      value={priceDraft}
+                      onChangeText={setPriceDraft}
+                      placeholder={shownPlan === "FIXED" ? "f.eks. 3,50" : "f.eks. 0,50"}
+                      placeholderTextColor="#94a3b8"
+                      keyboardType="decimal-pad"
+                      maxLength={6}
+                    />
+                    <TouchableOpacity style={[styles.primaryButton, { marginBottom: 16 }]} onPress={saveHomePrice} activeOpacity={0.85}>
+                      <Text style={styles.primaryButtonText}>Lagre pris</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <TouchableOpacity onPress={() => choosePlan(shownPlan)} activeOpacity={0.7}>
+                    <Text style={[styles.emptyText, { marginBottom: 12 }]}>
+                      {String(settings.homeChargePrice ?? "").replace(".", ",")} kr/kWh
+                      {shownPlan === "SPOT_MARKUP" ? " på toppen av spot" : ""} · Endre
+                    </Text>
+                  </TouchableOpacity>
+                ))}
 
               <Text style={styles.fieldLabel}>Prisområde der du lader hjemme</Text>
               <View style={styles.typeRow}>

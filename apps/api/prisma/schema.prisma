@@ -24,6 +24,9 @@ model User {
   fastChargeShare Int        @default(20)
   /// How the user pays for electricity at home.
   electricityPlan ElectricityPlan @default(SPOT)
+  /// kr/kWh including mva. The whole price for FIXED, the påslag on top of
+  /// spot for SPOT_MARKUP; unused by the other plans.
+  homeChargePrice Float?
 }
 
 model Place {
@@ -196,6 +199,12 @@ enum ElectricityPlan {
   SPOT
   /// The state's fixed price; no strømstøtte.
   NORGESPRIS
+  /// A fixed price per kWh from a shared charger (borettslag, PlugPay and
+  /// the like). Nettleie and strømstøtte are already in it.
+  FIXED
+  /// Spot plus a påslag per kWh from a shared charger. No strømstøtte or
+  /// separate nettleie: the charger's owner settles those.
+  SPOT_MARKUP
 }
 
 enum EnergyPriceKind {

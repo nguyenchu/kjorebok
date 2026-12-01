@@ -173,11 +173,35 @@ for perioden hentet én gang:
 Ikke gjort: mobilappen har ingen ukesum å legge kostnaden i (`week.ts` har bare
 datoer), så ukesum for kostnad er utsatt.
 
-## Fase 5 – Senere: faktiske tall uten registrering
+## Fase 5 – Faktiske tall uten registrering
 
-- Ladeøkter fra bilens API eller fra laderen hjemme (faktiske kWh og tidspunkt,
-  så timepris kan brukes). Avhenger av bilmerke og lader.
-- Åpne ladepriser via AFIR når tilgangspunktet er på plass.
+**Undersøkt 2026-12-01, delvis erstattet.** Brukeren lader på en felles
+Zaptec-lader og starter ladingen med PlugPay:
+
+- Zaptecs API (`/api/sessions/archived`, innlogging med brukernavn og passord)
+  gir bare økter for ladere brukeren eier eller økter godkjent med egen
+  Zaptec-bruker. Økter startet med PlugPay på en lader som eies av andre, er
+  derfor trolig utenfor rekkevidde.
+- PlugPay har historikk med kWh og pris per økt i appen og i «Min PlugPay»,
+  men ikke noe dokumentert API. Et spørsmål om API-tilgang kan sendes til
+  post@plugpay.no.
+- Åpne ladepriser via AFIR finnes ikke i Norge ennå.
+
+**Gjort i stedet:** to nye strømavtaler for felles ladere som tar betalt per
+kWh:
+
+| Avtale | Pris per kWh hjemme |
+|---|---|
+| `FIXED` | `homeChargePrice` (inkl. mva) slik den er |
+| `SPOT_MARKUP` | spot × (1 + mva) + `homeChargePrice` (inkl. mva) |
+
+Ingen av dem får strømstøtte eller egen nettleie, siden eieren av laderen
+gjør opp for det. Prisen er brukerens egen og regnes derfor som kontrollert.
+`PATCH /settings` avviser disse avtalene uten pris. På web og mobil kommer
+det opp et prisfelt når en av dem velges, og avtalen og prisen lagres sammen.
+
+Fortsatt aktuelt senere: ekte ladeøkter hvis PlugPay åpner for API, og AFIR
+for priser på hurtigladere.
 
 ## Åpne spørsmål
 
