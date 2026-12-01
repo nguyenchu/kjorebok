@@ -1,5 +1,5 @@
 import PDFDocument from "pdfkit";
-import type { MileageAllowance, MileageRate, VehicleType } from "@kjorebok/shared";
+import type { KjorebokCostTotals, MileageAllowance, MileageRate, TripCost, VehicleType } from "@kjorebok/shared";
 
 /**
  * One trip as it appears in a report. Built once in the route and then rendered
@@ -20,6 +20,8 @@ export interface KjorebokRow {
   odometerEnd: number | null;
   distanceMeters: number;
   allowance: MileageAllowance;
+  /** Estimated energy cost. Shown in the app; the CSV and PDF leave it out. */
+  cost: TripCost | null;
 }
 
 export interface KjorebokTotals {
@@ -37,6 +39,7 @@ export interface KjorebokTotals {
   odometerMismatches: number;
   /** Work trips with no stated formål — incomplete as godtgjørelse documentation. */
   missingPurpose: number;
+  cost: KjorebokCostTotals;
 }
 
 export interface KjorebokReport {
@@ -75,6 +78,7 @@ export function summarizeRows(rows: KjorebokRow[]): KjorebokTotals {
     ratesUsed: [],
     odometerMismatches: 0,
     missingPurpose: 0,
+    cost: summarizeCosts(rows),
   };
 
   const seenYears = new Set<number>();
@@ -108,6 +112,32 @@ export function summarizeRows(rows: KjorebokRow[]): KjorebokTotals {
   totals.taxable = round2(totals.gross - totals.taxFree);
   totals.ratesUsed.sort((a, b) => a.year - b.year);
 
+  return totals;
+}
+
+export function summarizeCosts(rows: Pick<KjorebokRow, "purpose" | "cost">[]): KjorebokCostTotals {
+  const totals: KjorebokCostTotals = {
+    total: 0,
+    work: 0,
+    private: 0,
+    tripsWithoutCost: 0,
+    final: true,
+    verified: true,
+  };
+  for (const row of rows) {
+    if (!row.cost) {
+      totals.tripsWithoutCost += 1;
+      continue;
+    }
+    totals.total += row.cost.amount;
+    if (row.purpose === "WORK") totals.work += row.cost.amount;
+    else totals.private += row.cost.amount;
+    if (!row.cost.final) totals.final = false;
+    if (!row.cost.verified) totals.verified = false;
+  }
+  totals.total = round2(totals.total);
+  totals.work = round2(totals.work);
+  totals.private = round2(totals.private);
   return totals;
 }
 

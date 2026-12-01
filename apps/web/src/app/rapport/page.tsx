@@ -34,6 +34,15 @@ function formatKr(value: number): string {
   return new Intl.NumberFormat("nb-NO", { style: "currency", currency: "NOK" }).format(value);
 }
 
+/** Whole kroner for estimates; the godtgjørelse keeps its øre. */
+function formatEstimate(value: number): string {
+  return new Intl.NumberFormat("nb-NO", {
+    style: "currency",
+    currency: "NOK",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
 function formatKm(meters: number): string {
   return `${(meters / 1000).toFixed(1)} km`;
 }
@@ -377,6 +386,70 @@ export default function ReportPage() {
             </div>
           )}
 
+          {totals.cost.tripsWithoutCost < totals.tripCount && (
+            <div
+              style={{
+                background: "rgba(255,255,255,0.96)",
+                border: "1px solid var(--border)",
+                borderRadius: "16px",
+                padding: "1rem 1.1rem",
+                marginBottom: "1.25rem",
+              }}
+            >
+              <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>Estimert drivstoff- og strømkostnad</div>
+              <div style={{ color: "var(--text-muted)", fontSize: "0.8rem", marginTop: "0.15rem" }}>
+                Anslag ut fra distanse, forbruk og snittpriser. Ikke en del av kjøreboken, og kommer ikke med i
+                CSV eller PDF.
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+                  gap: "0.75rem",
+                  marginTop: "0.85rem",
+                }}
+              >
+                {[
+                  { label: "Kostnad jobb", value: formatEstimate(totals.cost.work) },
+                  { label: "Godtgjørelse jobb", value: formatKr(totals.gross) },
+                  {
+                    label: totals.gross >= totals.cost.work ? "Godtgjørelse over kostnad" : "Kostnad over godtgjørelse",
+                    value: formatEstimate(Math.abs(totals.gross - totals.cost.work)),
+                  },
+                  { label: "Kostnad privat", value: formatEstimate(totals.cost.private) },
+                ].map((tile) => (
+                  <div key={tile.label}>
+                    <div style={{ color: "var(--text-muted)", fontSize: "0.75rem", fontWeight: 600 }}>
+                      {tile.label}
+                    </div>
+                    <div style={{ fontSize: "1.15rem", fontWeight: 800, marginTop: "0.2rem" }}>{tile.value}</div>
+                  </div>
+                ))}
+              </div>
+              <div style={{ color: "var(--text-muted)", fontSize: "0.78rem", marginTop: "0.85rem", lineHeight: 1.6 }}>
+                {totals.cost.tripsWithoutCost > 0 && (
+                  <div>
+                    {totals.cost.tripsWithoutCost === 1
+                      ? "1 tur har ikke anslag"
+                      : `${totals.cost.tripsWithoutCost} turer har ikke anslag`}{" "}
+                    (ikke bil, eller kjøretøyet mangler drivstoff).{" "}
+                    <a href="/vehicles" style={{ color: "inherit" }}>
+                      Velg drivstoff på kjøretøyet
+                    </a>
+                    .
+                  </div>
+                )}
+                {!totals.cost.final && (
+                  <div>Noen priser er ikke publisert ennå, så nyeste kjente pris er brukt.</div>
+                )}
+                {!totals.cost.verified && (
+                  <div>Nettleie, hurtiglading og strømstøtte bygger på anslag som ikke er kontrollert.</div>
+                )}
+                <div>Drivstoffpriser fra SSB. Strømpriser fra hvakosterstrommen.no.</div>
+              </div>
+            </div>
+          )}
+
           <div
             style={{
               background: "rgba(255,255,255,0.96)",
@@ -411,7 +484,7 @@ export default function ReportPage() {
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead>
                     <tr style={{ background: "rgba(148,163,184,0.08)" }}>
-                      {["Dato", "Fra", "Til", "Formål", "Kjøretøy", "Distanse", "Godtgjørelse"].map(
+                      {["Dato", "Fra", "Til", "Formål", "Kjøretøy", "Distanse", "Godtgjørelse", "Est. kostnad"].map(
                         (heading) => (
                           <th
                             key={heading}
@@ -490,6 +563,9 @@ export default function ReportPage() {
                             på en privattur motsier totalen, som holder dem utenfor. */}
                         <td style={cellStyle}>
                           {row.purpose === "WORK" ? formatKr(row.allowance.gross) : "—"}
+                        </td>
+                        <td style={{ ...cellStyle, color: "var(--text-muted)" }}>
+                          {row.cost ? formatEstimate(row.cost.amount) : "—"}
                         </td>
                       </tr>
                     ))}

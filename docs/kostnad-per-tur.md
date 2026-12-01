@@ -148,11 +148,30 @@ turer før ordningen startet 1.10.2025.
 
 ## Fase 4 – Visning
 
-- Turdetaljer: «Estimert kostnad: 48 kr».
-- Rapportsiden (`apps/web/src/app/rapport`): sum for perioden, fordelt på jobb
-  og privat, og for jobbturer **kostnad mot kjøregodtgjørelse** («Godtgjørelse
-  265 kr, estimert kostnad 112 kr»). Dette er hovedpoenget med funksjonen.
-- Mobil: samme tall i turlisten og ukeoversikten (`packages/shared/src/week.ts`).
+**Gjort.** Kostnaden regnes ut når turen leses
+([tripCostLoader.ts](../apps/api/src/lib/tripCostLoader.ts)), med alle priser
+for perioden hentet én gang:
+
+- API: `cost` på `GET /trips`, `GET /trips/:id` og svaret fra
+  `PATCH /trips/:id` (turtype og kjøretøy endrer anslaget). `GET /trips/report`
+  har `cost` per rad og `totals.cost` med sum for jobb og privat, antall turer
+  uten anslag, og om alt er endelig og kontrollert.
+- **CSV og PDF er uendret.** Kjøreboken er dokumentasjon til Skatteetaten, og
+  anslag hører ikke hjemme der.
+- Web, turlisten: «≈ 48 kr» under distansen, med forbruk og pris som
+  verktøytips.
+- Web, rapportsiden: egen boks med kostnad for jobb, godtgjørelse for jobb,
+  differansen mellom dem og kostnad for privat. Den har merknader om turer uten
+  anslag (med lenke til kjøretøy), foreløpige priser og ukontrollerte anslag,
+  og nevner SSB og hvakosterstrommen.no som kilder. Tabellen har en kolonne
+  «Est. kostnad».
+- Mobil: «≈ 48 kr» på turkortet, og i turdetaljene forbruk, pris og om prisen
+  er foreløpig.
+- Beløp vises i hele kroner, fordi øre ville gitt inntrykk av en presisjon
+  anslaget ikke har.
+
+Ikke gjort: mobilappen har ingen ukesum å legge kostnaden i (`week.ts` har bare
+datoer), så ukesum for kostnad er utsatt.
 
 ## Fase 5 – Senere: faktiske tall uten registrering
 

@@ -47,6 +47,11 @@ function formatDayHeader(date: Date): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+/** Whole kroner: an estimate shown to the øre would claim more than it knows. */
+function formatCost(amount: number): string {
+  return `${Math.round(amount).toLocaleString("nb-NO")} kr`;
+}
+
 function getTripAddress(trip: TripSummary): string | null {
   return trip.endPlace?.label ?? trip.endAddress ?? trip.startPlace?.label ?? trip.startAddress ?? null;
 }
@@ -178,6 +183,7 @@ function TripTimelineItem({ trip, isLast, onDelete, onSetPurpose, onSetMode, onP
               {durationMinutes !== null && (
                 <Text style={styles.duration}>· {formatDuration(durationMinutes)}</Text>
               )}
+              {trip.cost && <Text style={styles.duration}>· ≈ {formatCost(trip.cost.amount)}</Text>}
             </View>
             <View style={styles.cardHeaderRight}>
               <View style={[styles.purposeTag, trip.purpose === "WORK" && styles.purposeTagWork]}>
@@ -290,8 +296,9 @@ export default function TripsScreen() {
 
   const handleMode = useCallback(async (id: string, mode: TripMode) => {
     try {
-      await api.patch(`/trips/${id}`, { mode });
-      setTrips((prev) => prev.map((t) => t.id === id ? { ...t, mode } : t));
+      const updated = await api.patch<TripSummary>(`/trips/${id}`, { mode });
+      // A walk has no fuel cost; a car trip may now have one.
+      setTrips((prev) => prev.map((t) => t.id === id ? { ...t, mode, cost: updated.cost } : t));
     } catch (e: any) {
       Alert.alert("Feil", e.message ?? "Kunne ikke oppdatere turtype.");
     }

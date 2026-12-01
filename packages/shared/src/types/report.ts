@@ -1,4 +1,5 @@
 import type { MileageAllowance, MileageRate } from "../rates";
+import type { TripCost } from "./prices";
 import type { TripPurpose } from "./trip";
 import type { VehicleType } from "./vehicle";
 
@@ -23,6 +24,22 @@ export interface KjorebokReportRow {
   odometerEnd: number | null;
   distanceMeters: number;
   allowance: MileageAllowance;
+  /** Estimated energy cost; null when it cannot be estimated. Not part of the kjørebok itself. */
+  cost: TripCost | null;
+}
+
+/** Sums of the estimated energy costs in a report. Shown in the app only, never in the CSV or PDF. */
+export interface KjorebokCostTotals {
+  /** kr for every trip with an estimate. */
+  total: number;
+  work: number;
+  private: number;
+  /** Trips that could not be estimated (no energy type, not by car, no price). */
+  tripsWithoutCost: number;
+  /** False if any estimate borrowed a price from an earlier period. */
+  final: boolean;
+  /** False if any estimate leans on an unchecked hand-kept figure. */
+  verified: boolean;
 }
 
 export interface KjorebokReportTotals {
@@ -40,6 +57,7 @@ export interface KjorebokReportTotals {
   odometerMismatches: number;
   /** Work trips with no stated formål — incomplete as godtgjørelse documentation. */
   missingPurpose: number;
+  cost: KjorebokCostTotals;
 }
 
 export interface KjorebokReportResponse {

@@ -32,6 +32,11 @@ function formatMotion(
 }
 
 /** "Stopp 4 min · 12:03" */
+/** Whole kroner: an estimate shown to the øre would claim more than it knows. */
+function formatCost(amount: number): string {
+  return `${Math.round(amount).toLocaleString("nb-NO")} kr`;
+}
+
 function stopLabel(stop: TripStop): string {
   const minutes = Math.max(1, Math.round(stop.seconds / 60));
   const time = new Date(stop.start).toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit" });
@@ -201,6 +206,14 @@ export default function TripDetailScreen() {
               {trip.vehicle ? ` · ${trip.vehicle.label} (${trip.vehicle.registration})` : ""}
             </Text>
             {formatMotion(trip) !== "" && <Text style={styles.infoMeta}>{formatMotion(trip)}</Text>}
+            {trip.cost && (
+              <Text style={styles.infoMeta}>
+                Estimert kostnad ≈ {formatCost(trip.cost.amount)} (
+                {trip.cost.energyUsed.toLocaleString("nb-NO")} {trip.cost.unit} à{" "}
+                {trip.cost.pricePerUnit.toLocaleString("nb-NO")} kr
+                {trip.cost.final ? "" : ", foreløpig pris"})
+              </Text>
+            )}
 
             <Text style={styles.fieldLabel}>Formål med turen</Text>
             <View style={styles.purposeRow}>
