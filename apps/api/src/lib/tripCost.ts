@@ -40,6 +40,8 @@ export interface CostSettings {
   priceArea: PriceArea | null;
   fastChargeShare: number;
   electricityPlan: ElectricityPlan;
+  /** kr/kWh incl. mva; the price for FIXED, the påslag for SPOT_MARKUP. */
+  homeChargePrice: number | null;
 }
 
 /**
@@ -113,11 +115,22 @@ function spotPrice(
  */
 export function homeElectricityPrice(
   spot: number | null,
-  settings: Pick<CostSettings, "priceArea" | "electricityPlan">,
+  settings: Pick<CostSettings, "priceArea" | "electricityPlan" | "homeChargePrice">,
   year: number
 ): { price: number; verified: boolean } | null {
-  const addon = manualPriceFor(HOME_ELECTRICITY_ADDON, year);
   const mva = settings.priceArea === "NO4" ? 0 : ELECTRICITY_MVA;
+
+  // A shared charger's own price is what the user actually pays, so it counts
+  // as verified: none of the hand-kept national figures are involved.
+  if (settings.electricityPlan === "FIXED") {
+    return settings.homeChargePrice === null ? null : { price: settings.homeChargePrice, verified: true };
+  }
+  if (settings.electricityPlan === "SPOT_MARKUP") {
+    if (settings.homeChargePrice === null || spot === null) return null;
+    return { price: spot * (1 + mva) + settings.homeChargePrice, verified: true };
+  }
+
+  const addon = manualPriceFor(HOME_ELECTRICITY_ADDON, year);
 
   if (settings.electricityPlan === "NORGESPRIS") {
     const norgespris = manualPriceFor(NORGESPRIS, year);
@@ -171,8 +184,11 @@ export function calculateTripCost(
     const fast = manualPriceFor(FAST_CHARGE_PRICES, year);
     const share = Math.min(100, Math.max(0, settings.fastChargeShare)) / 100;
     pricePerUnit = share * fast.pricePerKwh + (1 - share) * home.price;
-    // Norgespris does not depend on spot, so a missing spot day changes nothing.
-    final = settings.electricityPlan === "NORGESPRIS" || (spot?.final ?? false);
+    // Neither Norgespris nor a fixed price depends on spot, so a missing spot day changes nothing.
+    final =
+      settings.electricityPlan === "NORGESPRIS" ||
+      settings.electricityPlan === "FIXED" ||
+      (spot?.final ?? false);
     verified = home.verified && (share === 0 || fast.verified);
   } else {
     // A normal hybrid runs on petrol.

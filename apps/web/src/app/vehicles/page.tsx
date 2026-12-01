@@ -45,9 +45,22 @@ const FAST_CHARGE_STEPS = [0, 20, 40, 60, 80, 100];
 const ELECTRICITY_PLAN_LABELS: Record<ElectricityPlan, string> = {
   SPOT: "Spotpris med strømstøtte",
   NORGESPRIS: "Norgespris",
+  FIXED: "Fast pris (felles lader)",
+  SPOT_MARKUP: "Spot + påslag (felles lader)",
 };
 
-const ELECTRICITY_PLANS: ElectricityPlan[] = ["SPOT", "NORGESPRIS"];
+const ELECTRICITY_PLANS: ElectricityPlan[] = ["SPOT", "NORGESPRIS", "FIXED", "SPOT_MARKUP"];
+
+/** Plans billed by a shared charger such as PlugPay, which need the user's own price. */
+function needsHomePrice(plan: ElectricityPlan): boolean {
+  return plan === "FIXED" || plan === "SPOT_MARKUP";
+}
+
+/** Accepts "3,5" and "3.5"; a påslag may be 0. */
+function parsePrice(input: string): number | null {
+  const value = Number(input.trim().replace(",", "."));
+  return input.trim() !== "" && Number.isFinite(value) && value >= 0 ? value : null;
+}
 
 const ENERGY_ORDER: EnergyType[] = ["ELECTRIC", "PETROL", "DIESEL", "HYBRID"];
 
@@ -120,6 +133,9 @@ export default function VehiclesPage() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [settings, setSettings] = useState<UserSettings | null>(null);
+  /** A plan picked that needs a price, shown until the price is saved with it. */
+  const [pendingPlan, setPendingPlan] = useState<ElectricityPlan | null>(null);
+  const [priceDraft, setPriceDraft] = useState("");
 
   useEffect(() => {
     if (authLoading) return;
@@ -219,6 +235,30 @@ export default function VehiclesPage() {
       setSettings(previous);
       alert(e.message ?? "Kunne ikke lagre innstillingen.");
     }
+  };
+
+  const shownPlan = pendingPlan ?? settings?.electricityPlan ?? "SPOT";
+
+  const choosePlan = (plan: ElectricityPlan) => {
+    if (!settings) return;
+    if (needsHomePrice(plan)) {
+      // Saved together with its price, since the API refuses one without the other.
+      setPendingPlan(plan === settings.electricityPlan ? null : plan);
+      setPriceDraft(settings.homeChargePrice === null ? "" : String(settings.homeChargePrice).replace(".", ","));
+      return;
+    }
+    setPendingPlan(null);
+    void updateSettings({ electricityPlan: plan });
+  };
+
+  const saveHomePrice = () => {
+    const price = parsePrice(priceDraft);
+    if (price === null) {
+      alert("Skriv prisen som et tall, for eksempel 3,50.");
+      return;
+    }
+    setPendingPlan(null);
+    void updateSettings({ electricityPlan: shownPlan, homeChargePrice: price });
   };
 
   const hasElectric = vehicles.some((vehicle) => vehicle.energyType === "ELECTRIC");
@@ -461,12 +501,12 @@ export default function VehiclesPage() {
             </span>
             <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
               {ELECTRICITY_PLANS.map((plan) => {
-                const active = settings.electricityPlan === plan;
+                const active = shownPlan === plan;
                 return (
                   <button
                     key={plan}
                     type="button"
-                    onClick={() => void updateSettings({ electricityPlan: plan })}
+                    onClick={() => choosePlan(plan)}
                     style={{
                       padding: "0.5rem 0.9rem",
                       borderRadius: "999px",
@@ -484,6 +524,53 @@ export default function VehiclesPage() {
               })}
             </div>
           </div>
+
+          {needsHomePrice(shownPlan) && (
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+              <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-soft)" }}>
+                {shownPlan === "FIXED" ? "Pris per kWh, inkl. mva" : "Påslag per kWh på toppen av spot, inkl. mva"}
+              </span>
+              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={pendingPlan ? priceDraft : String(settings.homeChargePrice ?? "").replace(".", ",")}
+                  onFocus={() => {
+                    if (!pendingPlan) {
+                      setPendingPlan(shownPlan);
+                      setPriceDraft(String(settings.homeChargePrice ?? "").replace(".", ","));
+                    }
+                  }}
+                  onChange={(e) => setPriceDraft(e.target.value)}
+                  placeholder={shownPlan === "FIXED" ? "f.eks. 3,50" : "f.eks. 0,50"}
+                  maxLength={6}
+                  style={{ ...inputStyle, width: "8rem" }}
+                />
+                <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>kr/kWh</span>
+                {pendingPlan && (
+                  <button
+                    type="button"
+                    onClick={saveHomePrice}
+                    style={{
+                      padding: "0.5rem 0.9rem",
+                      background: "var(--text)",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "999px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    Lagre
+                  </button>
+                )}
+              </div>
+              <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                Prisen du betaler for lading, for eksempel i PlugPay-appen eller på fakturaen.
+              </span>
+            </div>
+          )}
 
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
             <span style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-soft)" }}>

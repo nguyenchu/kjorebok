@@ -1,7 +1,11 @@
 export type PriceArea = "NO1" | "NO2" | "NO3" | "NO4" | "NO5";
 
-/** How the household pays for electricity at home. */
-export type ElectricityPlan = "SPOT" | "NORGESPRIS";
+/**
+ * How charging at home is paid for. SPOT and NORGESPRIS are the household's
+ * own electricity; FIXED and SPOT_MARKUP are a shared charger (borettslag,
+ * PlugPay and the like) that bills per kWh.
+ */
+export type ElectricityPlan = "SPOT" | "NORGESPRIS" | "FIXED" | "SPOT_MARKUP";
 
 /** Wire shape of `GET /settings` and the body of `PATCH /settings`. */
 export interface UserSettings {
@@ -11,6 +15,11 @@ export interface UserSettings {
   fastChargeShare: number;
   /** SPOT gets strømstøtte; NORGESPRIS pays the fixed state price. */
   electricityPlan: ElectricityPlan;
+  /**
+   * kr/kWh including mva: the whole price for FIXED, the påslag on top of spot
+   * for SPOT_MARKUP. Required for those two plans, ignored otherwise.
+   */
+  homeChargePrice: number | null;
 }
 
 export type UpdateUserSettingsDto = Partial<UserSettings>;
