@@ -53,6 +53,8 @@ export interface KjorebokReportTotals {
   /** True if any rate the report leans on is not confirmed against Skatteetaten. */
   unverifiedRate: boolean;
   ratesUsed: MileageRate[];
+  /** The user's own kr/km, or null when statens sats is paid. */
+  employerRate: number | null;
   /** Trips where the odometer delta disagrees with the tracked distance. */
   odometerMismatches: number;
   /** Work trips with no stated formål — incomplete as godtgjørelse documentation. */

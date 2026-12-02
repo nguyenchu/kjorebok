@@ -37,12 +37,22 @@ export function getMileageRate(year: number): MileageRate {
   return match.year === year ? match : { ...match, year, verified: false };
 }
 
-export function calculateAllowance(distanceMeters: number, year: number): MileageAllowance {
+/**
+ * `employerRate` is what the employer actually pays per km; null means statens
+ * sats. Only the part up to the skattefrie satsen is tax free, so an employer
+ * paying 3,50 leaves nothing taxable.
+ */
+export function calculateAllowance(
+  distanceMeters: number,
+  year: number,
+  employerRate: number | null = null,
+): MileageAllowance {
   const rate = getMileageRate(year);
+  const paidRate = employerRate ?? rate.stateRate;
   const km = distanceMeters / 1000;
-  const gross = round2(km * rate.stateRate);
-  const taxFree = round2(km * rate.taxFreeRate);
-  return { km: round2(km), rate, gross, taxFree, taxable: round2(gross - taxFree) };
+  const gross = round2(km * paidRate);
+  const taxFree = round2(km * Math.min(paidRate, rate.taxFreeRate));
+  return { km: round2(km), rate, paidRate, gross, taxFree, taxable: round2(gross - taxFree) };
 }
 
 function round2(value: number): number {
