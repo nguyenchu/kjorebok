@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { getAndroidDownloadUrl } from "@/lib/config";
 import type { TripMode, TripPurpose, TripSummary, Trip } from "@kjorebok/shared";
+import { formatTripCost } from "@kjorebok/shared";
 
 const MODE_ICONS: Record<TripMode, string> = {
   WALK: "🚶",
@@ -53,11 +54,6 @@ function formatMotion(
     parts.push(`${Math.round(trip.stoppedSeconds / 60)} min stopp`);
   }
   return parts.join(" · ");
-}
-
-/** Whole kroner: an estimate shown to the øre would claim more than it knows. */
-function formatCost(amount: number): string {
-  return `${Math.round(amount).toLocaleString("nb-NO")} kr`;
 }
 
 function formatDuration(start: string, end: string | null) {
@@ -877,7 +873,7 @@ export default function DashboardPage() {
                           title={`Anslag: ${trip.cost.energyUsed.toLocaleString("nb-NO")} ${trip.cost.unit} à ${trip.cost.pricePerUnit.toLocaleString("nb-NO")} kr`}
                           style={{ color: "var(--text-muted)", fontSize: "0.85rem", fontWeight: 600 }}
                         >
-                          ≈ {formatCost(trip.cost.amount)}
+                          ≈ {formatTripCost(trip.cost.amount)}
                         </div>
                       )}
                       <div

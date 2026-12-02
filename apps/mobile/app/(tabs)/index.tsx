@@ -14,6 +14,7 @@ import { getTrackerState } from "@/lib/tripTracker";
 import { assessTrackerHealth, type TrackerHealth } from "@/lib/trackerHealth";
 import { useOnAppActive } from "@/lib/useOnAppActive";
 import type { TripMode, TripPurpose, TripSummary } from "@kjorebok/shared";
+import { formatTripCost } from "@kjorebok/shared";
 import { addDays, differenceInMinutes, format, isSameDay, isToday, isYesterday, parseISO, startOfDay, subDays } from "date-fns";
 import { formatWeekRange, getMaxWeekOffset, getWeekStart } from "@kjorebok/shared/week";
 import { nb } from "date-fns/locale";
@@ -45,11 +46,6 @@ function formatDayHeader(date: Date): string {
   if (isDayBeforeYesterday(date)) return "Forgårs";
   const label = format(date, "EEEE d. MMMM", { locale: nb });
   return label.charAt(0).toUpperCase() + label.slice(1);
-}
-
-/** Whole kroner: an estimate shown to the øre would claim more than it knows. */
-function formatCost(amount: number): string {
-  return `${Math.round(amount).toLocaleString("nb-NO")} kr`;
 }
 
 function getTripAddress(trip: TripSummary): string | null {
@@ -183,7 +179,7 @@ function TripTimelineItem({ trip, isLast, onDelete, onSetPurpose, onSetMode, onP
               {durationMinutes !== null && (
                 <Text style={styles.duration}>· {formatDuration(durationMinutes)}</Text>
               )}
-              {trip.cost && <Text style={styles.duration}>· ≈ {formatCost(trip.cost.amount)}</Text>}
+              {trip.cost && <Text style={styles.duration}>· ≈ {formatTripCost(trip.cost.amount)}</Text>}
             </View>
             <View style={styles.cardHeaderRight}>
               <View style={[styles.purposeTag, trip.purpose === "WORK" && styles.purposeTagWork]}>

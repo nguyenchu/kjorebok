@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { KjorebokReportResponse, TripPurpose, UserSettings, Vehicle } from "@kjorebok/shared";
+import { formatTripCost } from "@kjorebok/shared";
 import { format, parseISO } from "date-fns";
 import { nb } from "date-fns/locale";
 
@@ -740,7 +741,7 @@ export default function ReportPage() {
                         </td>
                         <td style={cellStyle}>{row.registration ?? "—"}</td>
                         <td style={cellStyle}>{formatKm(row.distanceMeters)}</td>
-                        <td style={cellStyle}>{row.cost ? formatEstimate(row.cost.amount) : "—"}</td>
+                        <td style={cellStyle}>{row.cost ? formatTripCost(row.cost.amount) : "—"}</td>
                         {/* Kjøregodtgjørelse gjelder bare yrkeskjøring — et beløp
                             på en privattur motsier totalen, som holder dem utenfor. */}
                         {hasWork && (
