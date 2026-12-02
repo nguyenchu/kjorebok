@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kjørebok for firmabil</title>
+<meta name="description" content="Elektronisk kjørebok for småbedrifter med firmabil. Ingen GPS-enhet, bare mobilen.">
+<style>
+  :root { --bg:#fff; --fg:#14213d; --muted:#5a6478; --accent:#0b6e4f; --card:#f3f6f4; --line:#dde3df; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1512; --fg:#eaf1ed; --muted:#9aa9a1; --accent:#4cc38a; --card:#17201b; --line:#26322b; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.55 system-ui,sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; padding:0 16px; }
+  header { padding:48px 0 24px; }
+  h1 { font-size:clamp(28px,6vw,42px); line-height:1.15; margin:0 0 16px; }
+  h2 { font-size:22px; margin:0 0 12px; }
+  p.lead { font-size:19px; color:var(--muted); margin:0 0 24px; }
+  .btn { display:inline-block; background:var(--accent); color:#fff; padding:14px 22px; border-radius:10px; text-decoration:none; font-weight:600; }
+  .btn.alt { background:transparent; color:var(--accent); border:2px solid var(--accent); margin-left:8px; }
+  section { padding:28px 0; border-top:1px solid var(--line); }
+  .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .card h3 { margin:0 0 6px; font-size:17px; }
+  .card p { margin:0; color:var(--muted); font-size:15px; }
+  ol, ul { padding-left:22px; } li { margin:6px 0; }
+  .note { color:var(--muted); font-size:14px; }
+  footer { padding:28px 0 48px; color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Kjørebok for firmabil, uten GPS-enhet i bilen</h1>
+    <p class="lead">Mobilen logger turene. Du merker dem som jobb eller privat og får en ferdig rapport for regnskapsføreren.</p>
+    <a class="btn" href="mailto:DIN@EPOST.NO?subject=Jeg%20vil%20pr%C3%B8ve%20kj%C3%B8rebok">Prøv gratis</a>
+    <a class="btn alt" href="https://kjorebok.nguyenchu.com/demo">Se demo</a>
+    <p class="note">Ingen konto nødvendig for demoen. Eksempeldata, ikke ekte turer.</p>
+  </header>
+
+  <section>
+    <h2>Dette slipper du</h2>
+    <div class="grid">
+      <div class="card"><h3>Papir og Excel</h3><p>Ingen etterregistrering fra hukommelsen på slutten av måneden.</p></div>
+      <div class="card"><h3>Dyr maskinvare</h3><p>Ingen enhet som må monteres i hver bil, og ingen fast månedspris for den.</p></div>
+      <div class="card"><h3>Glemte turer</h3><p>Turene registreres av mobilen mens du kjører.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Slik fungerer det</h2>
+    <ol>
+      <li>Installer appen på mobilen og legg inn bilen.</li>
+      <li>Kjør som vanlig. Turene logges med rute og tidspunkt.</li>
+      <li>Merk turen som jobb eller privat med ett trykk.</li>
+      <li>Last ned rapport (CSV) og send til regnskapsfører.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>For deg som har flere biler</h2>
+    <ul>
+      <li>Ett sted for alle bilene og sjåførene i firmaet.</li>
+      <li>Oversikt over privat og tjenestlig kjøring per bil.</li>
+      <li>Rimeligere enn løsninger med GPS-enhet. Pris avtales i pilotperioden.</li>
+    </ul>
+    <p class="note">Vi bygger dette sammen med de første bedriftene. Sier du hva du trenger, blir det med.</p>
+  </section>
+
+  <section>
+    <h2>Vil du være blant de første?</h2>
+    <p>Send en e-post med firmanavn og antall biler, så tar jeg kontakt. Pilotbedrifter får gratis bruk mens vi finpusser.</p>
+    <a class="btn" href="mailto:DIN@EPOST.NO?subject=Jeg%20vil%20pr%C3%B8ve%20kj%C3%B8rebok">Meld interesse</a>
+  </section>
+
+  <footer>
+    Kjørebok · <a href="https://kjorebok.nguyenchu.com/privacy">Personvern</a>
+  </footer>
+</div>
+</body>
+</html>

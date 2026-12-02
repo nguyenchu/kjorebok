@@ -1,5 +1,5 @@
 import PDFDocument from "pdfkit";
-import type { MileageAllowance, MileageRate, VehicleType } from "@kjorebok/shared";
+import type { KjorebokCostTotals, MileageAllowance, MileageRate, TripCost, VehicleType } from "@kjorebok/shared";
 
 /**
  * One trip as it appears in a report. Built once in the route and then rendered
@@ -20,6 +20,8 @@ export interface KjorebokRow {
   odometerEnd: number | null;
   distanceMeters: number;
   allowance: MileageAllowance;
+  /** Estimated energy cost. Shown in the app; the CSV and PDF leave it out. */
+  cost: TripCost | null;
 }
 
 export interface KjorebokTotals {
@@ -33,10 +35,13 @@ export interface KjorebokTotals {
   /** True if any rate the report leans on is not confirmed against Skatteetaten. */
   unverifiedRate: boolean;
   ratesUsed: MileageRate[];
+  /** The user's own kr/km, or null when statens sats is paid. */
+  employerRate: number | null;
   /** Trips where the odometer delta disagrees with the tracked distance. */
   odometerMismatches: number;
   /** Work trips with no stated formål — incomplete as godtgjørelse documentation. */
   missingPurpose: number;
+  cost: KjorebokCostTotals;
 }
 
 export interface KjorebokReport {
@@ -62,7 +67,7 @@ function hasOdometerMismatch(row: KjorebokRow): boolean {
   return Math.abs(logged - tracked) > Math.max(2, tracked * 0.1);
 }
 
-export function summarizeRows(rows: KjorebokRow[]): KjorebokTotals {
+export function summarizeRows(rows: KjorebokRow[], employerRate: number | null = null): KjorebokTotals {
   const totals: KjorebokTotals = {
     tripCount: rows.length,
     workTripCount: 0,
@@ -73,8 +78,10 @@ export function summarizeRows(rows: KjorebokRow[]): KjorebokTotals {
     taxable: 0,
     unverifiedRate: false,
     ratesUsed: [],
+    employerRate,
     odometerMismatches: 0,
     missingPurpose: 0,
+    cost: summarizeCosts(rows),
   };
 
   const seenYears = new Set<number>();
@@ -111,6 +118,32 @@ export function summarizeRows(rows: KjorebokRow[]): KjorebokTotals {
   return totals;
 }
 
+export function summarizeCosts(rows: Pick<KjorebokRow, "purpose" | "cost">[]): KjorebokCostTotals {
+  const totals: KjorebokCostTotals = {
+    total: 0,
+    work: 0,
+    private: 0,
+    tripsWithoutCost: 0,
+    final: true,
+    verified: true,
+  };
+  for (const row of rows) {
+    if (!row.cost) {
+      totals.tripsWithoutCost += 1;
+      continue;
+    }
+    totals.total += row.cost.amount;
+    if (row.purpose === "WORK") totals.work += row.cost.amount;
+    else totals.private += row.cost.amount;
+    if (!row.cost.final) totals.final = false;
+    if (!row.cost.verified) totals.verified = false;
+  }
+  totals.total = round2(totals.total);
+  totals.work = round2(totals.work);
+  totals.private = round2(totals.private);
+  return totals;
+}
+
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -139,7 +172,7 @@ export function renderKjorebokCsv(report: KjorebokReport): string {
     row.odometerStart ?? "",
     row.odometerEnd ?? "",
     row.allowance.km.toFixed(2),
-    row.purpose === "WORK" ? row.allowance.rate.stateRate.toFixed(2) : "",
+    row.purpose === "WORK" ? row.allowance.paidRate.toFixed(2) : "",
     row.purpose === "WORK" ? row.allowance.gross.toFixed(2) : "",
   ]);
 
@@ -440,10 +473,12 @@ function drawTotals(
   };
 
   if (totals.ratesUsed.length > 0) {
+    const paid = (rate: MileageRate) => totals.employerRate ?? rate.stateRate;
     const rates = totals.ratesUsed
-      .map((rate) => `${rate.year}: ${formatNumber(rate.stateRate)} kr/km (skattefritt ${formatNumber(rate.taxFreeRate)})`)
+      .map((rate) => `${rate.year}: ${formatNumber(paid(rate))} kr/km (skattefritt ${formatNumber(rate.taxFreeRate)})`)
       .join(" · ");
-    note(`Satser lagt til grunn — ${rates}`);
+    const source = totals.employerRate === null ? "statens sats" : "arbeidsgivers sats";
+    note(`Satser lagt til grunn, ${source} — ${rates}`);
   }
   if (totals.privateKm > 0) {
     note(`Privatkjøring i perioden: ${formatNumber(totals.privateKm)} km. Gir ikke godtgjørelse.`);

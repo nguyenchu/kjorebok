@@ -6,6 +6,9 @@ import { tripRoutes } from "./routes/trips.js";
 import { placeRoutes } from "./routes/places.js";
 import { vehicleRoutes } from "./routes/vehicles.js";
 import { rateRoutes } from "./routes/rates.js";
+import { priceRoutes } from "./routes/prices.js";
+import { settingsRoutes } from "./routes/settings.js";
+import { startPriceRefresh } from "./lib/prices/refresh.js";
 
 const app = Fastify({
   logger: {
@@ -35,12 +38,16 @@ await app.register(tripRoutes, { prefix: apiPrefix });
 await app.register(placeRoutes, { prefix: apiPrefix });
 await app.register(vehicleRoutes, { prefix: apiPrefix });
 await app.register(rateRoutes, { prefix: apiPrefix });
+await app.register(priceRoutes, { prefix: apiPrefix });
+await app.register(settingsRoutes, { prefix: apiPrefix });
 
 app.get(`${apiPrefix}/health`, async () => ({ ok: true }));
 
 const port = Number(process.env.PORT ?? 3020);
 await app.listen({ port, host: "0.0.0.0" });
 console.log(`API running on http://localhost:${port}`);
+
+startPriceRefresh((message) => app.log.info(message));
 
 function normalizeApiPrefix(prefix: string | undefined): string {
   if (!prefix) return "";

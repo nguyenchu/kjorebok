@@ -1,5 +1,6 @@
 import type { Place } from "./place";
 import type { Vehicle } from "./vehicle";
+import type { TripCost } from "./prices";
 
 export type TripStatus = "ACTIVE" | "COMPLETED";
 export type TripPurpose = "PRIVATE" | "WORK";
@@ -56,6 +57,8 @@ export interface Trip {
   pointCount: number | null;
   /** Only on a single processed trip. */
   stops?: TripStop[] | null;
+  /** Estimated energy cost; null for trips not by car or vehicles without an energy type. */
+  cost: TripCost | null;
   createdAt: string;
   updatedAt: string;
 }

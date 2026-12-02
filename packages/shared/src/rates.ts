@@ -21,7 +21,9 @@ export interface MileageRate {
 export interface MileageAllowance {
   km: number;
   rate: MileageRate;
-  /** Det arbeidsgiver kan utbetale totalt. */
+  /** kr/km som faktisk utbetales: arbeidsgiverens egen sats, ellers statens. */
+  paidRate: number;
+  /** Det arbeidsgiver utbetaler totalt. */
   gross: number;
   /** Den skattefrie delen. */
   taxFree: number;

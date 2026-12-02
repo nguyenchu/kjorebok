@@ -25,7 +25,15 @@ import {
   type CarDevice,
   type PairedDevice,
 } from "@/lib/tripTracker";
-import type { Vehicle, VehicleType } from "@kjorebok/shared";
+import type {
+  ElectricityPlan,
+  EnergyType,
+  PriceArea,
+  UpdateUserSettingsDto,
+  UserSettings,
+  Vehicle,
+  VehicleType,
+} from "@kjorebok/shared";
 
 const TYPE_LABELS: Record<VehicleType, string> = {
   PRIVATE: "Privatbil",
@@ -34,6 +42,73 @@ const TYPE_LABELS: Record<VehicleType, string> = {
 };
 
 const TYPE_ORDER: VehicleType[] = ["PRIVATE", "COMPANY", "WORK"];
+
+const ENERGY_LABELS: Record<EnergyType, string> = {
+  PETROL: "Bensin",
+  DIESEL: "Diesel",
+  HYBRID: "Hybrid",
+  ELECTRIC: "Elbil",
+};
+
+const PRICE_AREA_LABELS: Record<PriceArea, string> = {
+  NO1: "Østlandet (NO1)",
+  NO2: "Sørlandet (NO2)",
+  NO3: "Midt-Norge (NO3)",
+  NO4: "Nord-Norge (NO4)",
+  NO5: "Vestlandet (NO5)",
+};
+
+const PRICE_AREAS: PriceArea[] = ["NO1", "NO2", "NO3", "NO4", "NO5"];
+
+const FAST_CHARGE_STEPS = [0, 20, 40, 60, 80, 100];
+
+const ELECTRICITY_PLAN_LABELS: Record<ElectricityPlan, string> = {
+  SPOT: "Spotpris med strømstøtte",
+  NORGESPRIS: "Norgespris",
+  FIXED: "Fast pris (felles lader)",
+  SPOT_MARKUP: "Spot + påslag (felles lader)",
+};
+
+const ELECTRICITY_PLANS: ElectricityPlan[] = ["SPOT", "NORGESPRIS", "FIXED", "SPOT_MARKUP"];
+
+/** Plans billed by a shared charger such as PlugPay, which need the user's own price. */
+function needsHomePrice(plan: ElectricityPlan): boolean {
+  return plan === "FIXED" || plan === "SPOT_MARKUP";
+}
+
+/** Accepts "3,5" and "3.5"; a påslag may be 0. */
+function parsePrice(input: string): number | null {
+  const value = Number(input.trim().replace(",", "."));
+  return input.trim() !== "" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+const ENERGY_ORDER: EnergyType[] = ["ELECTRIC", "PETROL", "DIESEL", "HYBRID"];
+
+function consumptionUnit(energyType: EnergyType): string {
+  return energyType === "ELECTRIC" ? "kWh/100 km" : "l/100 km";
+}
+
+function formatNumber(value: number): string {
+  return value.toLocaleString("nb-NO", { maximumFractionDigits: 1 });
+}
+
+/** "Elbil · 18 kWh/100 km (standard)", or null when no energy type is set. */
+function describeEnergy(vehicle: Vehicle): string | null {
+  if (!vehicle.energyType) return null;
+  const value = vehicle.consumption ?? vehicle.defaultConsumption;
+  const suffix = vehicle.consumption === null ? " (standard)" : "";
+  const consumption =
+    value === null ? "" : ` · ${formatNumber(value)} ${consumptionUnit(vehicle.energyType)}${suffix}`;
+  return `${ENERGY_LABELS[vehicle.energyType]}${consumption}`;
+}
+
+/** Accepts both "6,5" and "6.5". Empty means "use the default". */
+function parseConsumption(input: string): number | null | "invalid" {
+  const trimmed = input.trim().replace(",", ".");
+  if (!trimmed) return null;
+  const value = Number(trimmed);
+  return Number.isFinite(value) && value > 0 ? value : "invalid";
+}
 
 const REGISTRATION_PATTERN = /^[A-ZÆØÅ]{2}\s?\d{5}$/;
 
@@ -49,6 +124,14 @@ export default function VehiclesScreen() {
   const [label, setLabel] = useState("");
   const [registration, setRegistration] = useState("");
   const [type, setType] = useState<VehicleType>("PRIVATE");
+  const [energyType, setEnergyType] = useState<EnergyType | null>(null);
+  const [consumption, setConsumption] = useState("");
+  /** Vehicle whose energy picker is open on its card. */
+  const [energyFor, setEnergyFor] = useState<string | null>(null);
+  const [settings, setSettings] = useState<UserSettings | null>(null);
+  /** A plan picked that needs a price, shown until the price is saved with it. */
+  const [pendingPlan, setPendingPlan] = useState<ElectricityPlan | null>(null);
+  const [priceDraft, setPriceDraft] = useState("");
   const [carDevices, setCarDevices] = useState<CarDevice[]>([]);
   const [pickingFor, setPickingFor] = useState<string | null>(null);
   const [pairedDevices, setPairedDevices] = useState<PairedDevice[]>([]);
@@ -63,6 +146,8 @@ export default function VehiclesScreen() {
         result.map(({ id, label, registration }) => ({ id, label, registration }))
       );
       setCarDevices(await getCarDevices());
+      // Settings only refine cost estimates; the screen works without them.
+      setSettings(await api.get<UserSettings>("/settings").catch(() => null));
       const fallback = result.find((vehicle) => vehicle.isDefault) ?? result[0] ?? null;
       await setSelectedVehicleId(fallback?.id ?? null);
     } catch (error) {
@@ -80,6 +165,8 @@ export default function VehiclesScreen() {
     setLabel("");
     setRegistration("");
     setType("PRIVATE");
+    setEnergyType(null);
+    setConsumption("");
     setShowForm(false);
   };
 
@@ -95,6 +182,11 @@ export default function VehiclesScreen() {
       Alert.alert("Ugyldig registreringsnummer", "Skriv to bokstaver og fem siffer, for eksempel AB 12345.");
       return;
     }
+    const parsedConsumption = energyType ? parseConsumption(consumption) : null;
+    if (parsedConsumption === "invalid") {
+      Alert.alert("Ugyldig forbruk", "Skriv forbruket som et tall, for eksempel 6,5.");
+      return;
+    }
 
     setSaving(true);
     try {
@@ -102,6 +194,8 @@ export default function VehiclesScreen() {
         label: trimmedLabel,
         registration: normalized,
         type,
+        energyType,
+        consumption: parsedConsumption,
       });
       resetForm();
       await load();
@@ -117,6 +211,56 @@ export default function VehiclesScreen() {
 
     try {
       await api.patch<Vehicle>(`/vehicles/${vehicle.id}`, { isDefault: true });
+      await load();
+    } catch (error) {
+      Alert.alert("Kunne ikke oppdatere", error instanceof Error ? error.message : "Prøv igjen senere.");
+    }
+  };
+
+  const updateSettings = async (change: UpdateUserSettingsDto) => {
+    if (!settings) return;
+    const previous = settings;
+    setSettings({ ...settings, ...change });
+    try {
+      setSettings(await api.patch<UserSettings>("/settings", change));
+    } catch (error) {
+      setSettings(previous);
+      Alert.alert("Kunne ikke lagre", error instanceof Error ? error.message : "Prøv igjen senere.");
+    }
+  };
+
+  const shownPlan = pendingPlan ?? settings?.electricityPlan ?? "SPOT";
+
+  const choosePlan = (plan: ElectricityPlan) => {
+    if (!settings) return;
+    if (needsHomePrice(plan)) {
+      // Saved together with its price, since the API refuses one without the other.
+      setPendingPlan(plan);
+      setPriceDraft(settings.homeChargePrice === null ? "" : String(settings.homeChargePrice).replace(".", ","));
+      return;
+    }
+    setPendingPlan(null);
+    void updateSettings({ electricityPlan: plan });
+  };
+
+  const saveHomePrice = () => {
+    const price = parsePrice(priceDraft);
+    if (price === null) {
+      Alert.alert("Ugyldig pris", "Skriv prisen som et tall, for eksempel 3,50.");
+      return;
+    }
+    setPendingPlan(null);
+    void updateSettings({ electricityPlan: shownPlan, homeChargePrice: price });
+  };
+
+  const hasElectric = vehicles.some((vehicle) => vehicle.energyType === "ELECTRIC");
+
+  /** Sets only the energy type; the consumption falls back to the default for it. */
+  const handleSetEnergy = async (vehicle: Vehicle, next: EnergyType) => {
+    setEnergyFor(null);
+    if (vehicle.energyType === next) return;
+    try {
+      await api.patch<Vehicle>(`/vehicles/${vehicle.id}`, { energyType: next });
       await load();
     } catch (error) {
       Alert.alert("Kunne ikke oppdatere", error instanceof Error ? error.message : "Prøv igjen senere.");
@@ -245,6 +389,7 @@ export default function VehiclesScreen() {
                       <Text style={styles.cardMeta}>
                         {vehicle.registration} · {TYPE_LABELS[vehicle.type]}
                       </Text>
+                      <Text style={styles.cardMeta}>{describeEnergy(vehicle) ?? "Drivstoff ikke valgt"}</Text>
                       {carDevice && <Text style={styles.cardMeta}>Bluetooth: {carDevice.name}</Text>}
                     </View>
                     {vehicle.isDefault && (
@@ -279,12 +424,47 @@ export default function VehiclesScreen() {
                     )}
                     <TouchableOpacity
                       style={styles.cardAction}
+                      onPress={() => setEnergyFor(energyFor === vehicle.id ? null : vehicle.id)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.cardActionText}>Drivstoff</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.cardAction}
                       onPress={() => handleDelete(vehicle)}
                       activeOpacity={0.7}
                     >
                       <Text style={[styles.cardActionText, styles.cardActionDanger]}>Slett</Text>
                     </TouchableOpacity>
                   </View>
+
+                  {energyFor === vehicle.id && (
+                    <View style={styles.devicePicker}>
+                      <Text style={styles.fieldLabel}>Hva går bilen på?</Text>
+                      <View style={styles.typeRow}>
+                        {ENERGY_ORDER.map((option) => (
+                          <TouchableOpacity
+                            key={option}
+                            style={[styles.typeChip, vehicle.energyType === option && styles.typeChipActive]}
+                            onPress={() => void handleSetEnergy(vehicle, option)}
+                            activeOpacity={0.8}
+                          >
+                            <Text
+                              style={[
+                                styles.typeChipText,
+                                vehicle.energyType === option && styles.typeChipTextActive,
+                              ]}
+                            >
+                              {ENERGY_LABELS[option]}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                      <Text style={styles.emptyText}>
+                        Appen bruker et typisk forbruk. Eget forbruk kan du legge inn på nettsiden.
+                      </Text>
+                    </View>
+                  )}
 
                   {pickingFor === vehicle.id && (
                     <View style={styles.devicePicker}>
@@ -318,6 +498,100 @@ export default function VehiclesScreen() {
                 </View>
                 );
             })
+          )}
+
+          {settings && hasElectric && (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Strømpris for elbil</Text>
+              <Text style={[styles.emptyText, { marginBottom: 12 }]}>
+                Brukes til å anslå hva turene koster. Spotpriser fra hvakosterstrommen.no.
+              </Text>
+
+              <Text style={styles.fieldLabel}>Strømavtale hjemme</Text>
+              <View style={styles.typeRow}>
+                {ELECTRICITY_PLANS.map((plan) => {
+                  const active = shownPlan === plan;
+                  return (
+                    <TouchableOpacity
+                      key={plan}
+                      style={[styles.typeChip, active && styles.typeChipActive]}
+                      onPress={() => choosePlan(plan)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>
+                        {ELECTRICITY_PLAN_LABELS[plan]}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {needsHomePrice(shownPlan) &&
+                (pendingPlan ? (
+                  <>
+                    <Text style={styles.fieldLabel}>
+                      {shownPlan === "FIXED"
+                        ? "Pris per kWh, inkl. mva"
+                        : "Påslag per kWh på toppen av spot, inkl. mva"}
+                    </Text>
+                    <TextInput
+                      style={styles.input}
+                      value={priceDraft}
+                      onChangeText={setPriceDraft}
+                      placeholder={shownPlan === "FIXED" ? "f.eks. 3,50" : "f.eks. 0,50"}
+                      placeholderTextColor="#94a3b8"
+                      keyboardType="decimal-pad"
+                      maxLength={6}
+                    />
+                    <TouchableOpacity style={[styles.primaryButton, { marginBottom: 16 }]} onPress={saveHomePrice} activeOpacity={0.85}>
+                      <Text style={styles.primaryButtonText}>Lagre pris</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <TouchableOpacity onPress={() => choosePlan(shownPlan)} activeOpacity={0.7}>
+                    <Text style={[styles.emptyText, { marginBottom: 12 }]}>
+                      {String(settings.homeChargePrice ?? "").replace(".", ",")} kr/kWh
+                      {shownPlan === "SPOT_MARKUP" ? " på toppen av spot" : ""} · Endre
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+
+              <Text style={styles.fieldLabel}>Prisområde der du lader hjemme</Text>
+              <View style={styles.typeRow}>
+                {PRICE_AREAS.map((area) => {
+                  const active = settings.priceArea === area;
+                  return (
+                    <TouchableOpacity
+                      key={area}
+                      style={[styles.typeChip, active && styles.typeChipActive]}
+                      onPress={() => void updateSettings({ priceArea: active ? null : area })}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>
+                        {PRICE_AREA_LABELS[area]}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <Text style={styles.fieldLabel}>Omtrent hvor mye lader du på hurtiglader?</Text>
+              <View style={styles.typeRow}>
+                {FAST_CHARGE_STEPS.map((share) => {
+                  const active = settings.fastChargeShare === share;
+                  return (
+                    <TouchableOpacity
+                      key={share}
+                      style={[styles.typeChip, active && styles.typeChipActive]}
+                      onPress={() => void updateSettings({ fastChargeShare: share })}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.typeChipText, active && styles.typeChipTextActive]}>{share} %</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
           )}
 
           {showForm ? (
@@ -361,6 +635,41 @@ export default function VehiclesScreen() {
                   </TouchableOpacity>
                 ))}
               </View>
+
+              <Text style={styles.fieldLabel}>Drivstoff</Text>
+              <View style={styles.typeRow}>
+                {ENERGY_ORDER.map((option) => (
+                  <TouchableOpacity
+                    key={option}
+                    style={[styles.typeChip, energyType === option && styles.typeChipActive]}
+                    onPress={() => {
+                      // Litres and kWh are different units, so a new type starts empty.
+                      setEnergyType(energyType === option ? null : option);
+                      setConsumption("");
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.typeChipText, energyType === option && styles.typeChipTextActive]}>
+                      {ENERGY_LABELS[option]}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {energyType && (
+                <>
+                  <Text style={styles.fieldLabel}>Forbruk ({consumptionUnit(energyType)}), valgfritt</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={consumption}
+                    onChangeText={setConsumption}
+                    placeholder="Tomt = typisk forbruk"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="decimal-pad"
+                    maxLength={6}
+                  />
+                </>
+              )}
 
               <TouchableOpacity
                 style={[styles.primaryButton, saving && styles.buttonDisabled]}

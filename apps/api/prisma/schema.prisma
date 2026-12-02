@@ -17,6 +17,20 @@ model User {
   trips        Trip[]
   places       Place[]
   vehicles     Vehicle[]
+  /// Strømprisområde for hjemmelading. Null means the cost estimate uses the
+  /// national average of the areas (docs/kostnad-per-tur.md).
+  priceArea       PriceArea?
+  /// Share of charging done at fast chargers, 0–100. The rest is priced as home.
+  fastChargeShare Int        @default(20)
+  /// How the user pays for electricity at home.
+  electricityPlan ElectricityPlan @default(SPOT)
+  /// kr/kWh including mva. The whole price for FIXED, the påslag on top of
+  /// spot for SPOT_MARKUP; unused by the other plans.
+  homeChargePrice Float?
+  /// kr/km the employer actually pays in kjøregodtgjørelse. Null means statens
+  /// sats, which many private employers do not pay; they often pay the
+  /// skattefrie satsen instead.
+  employerRate    Float?
 }
 
 model Place {
@@ -132,6 +146,12 @@ model Vehicle {
   registration String
   type         VehicleType @default(PRIVATE)
   isDefault    Boolean     @default(false)
+  /// What the vehicle runs on. Null until the user says, and then no trip
+  /// cost is estimated (docs/kostnad-per-tur.md).
+  energyType   EnergyType?
+  /// l/100 km for fuel, kWh/100 km for electric. Null means the default for
+  /// energyType is used (apps/api/src/lib/energy.ts).
+  consumption  Float?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -150,6 +170,14 @@ enum VehicleType {
   WORK
 }
 
+enum EnergyType {
+  PETROL
+  DIESEL
+  /// Ordinary hybrid that cannot be plugged in; consumption in litres.
+  HYBRID
+  ELECTRIC
+}
+
 enum TripStatus {
   ACTIVE
   COMPLETED
@@ -166,4 +194,59 @@ enum TripMode {
   EBIKE
   CAR
   OTHER
+}
+
+enum PriceArea {
+  NO1
+  NO2
+  NO3
+  NO4
+  NO5
+}
+
+enum ElectricityPlan {
+  /// Spot price with strømstøtte.
+  SPOT
+  /// The state's fixed price; no strømstøtte.
+  NORGESPRIS
+  /// A fixed price per kWh from a shared charger (borettslag, PlugPay and
+  /// the like). Nettleie and strømstøtte are already in it.
+  FIXED
+  /// Spot plus a påslag per kWh from a shared charger. No strømstøtte or
+  /// separate nettleie: the charger's owner settles those.
+  SPOT_MARKUP
+}
+
+enum EnergyPriceKind {
+  /// Bensin 95, kr/l including all taxes (pump price).
+  PETROL
+  /// Avgiftspliktig diesel, kr/l including all taxes (pump price).
+  DIESEL
+  /// Nord Pool spot price, kr/kWh WITHOUT mva, nettleie and avgifter.
+  ELECTRICITY_SPOT
+}
+
+enum EnergyPriceSource {
+  /// SSB table 09654, monthly national average.
+  SSB
+  /// hvakosterstrommen.no, daily average per price area.
+  SPOT
+}
+
+/// One price for one period, fetched from an open source. Costs are computed
+/// from these when a trip is read, so a late or corrected price fixes old trips.
+model EnergyPrice {
+  id           String            @id @default(cuid())
+  kind         EnergyPriceKind
+  /// "NO" for national prices, NO1–NO5 for electricity.
+  area         String
+  /// First day of the period: the month for SSB, the day for spot.
+  periodStart  DateTime          @db.Date
+  periodEnd    DateTime          @db.Date
+  pricePerUnit Float
+  source       EnergyPriceSource
+  fetchedAt    DateTime          @default(now())
+
+  @@unique([kind, area, periodStart])
+  @@index([kind, area, periodStart])
 }

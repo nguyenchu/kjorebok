@@ -24,7 +24,8 @@ const MODE_LABELS: Record<TripMode, string> = {
 };
 
 const TripMap = dynamic(() => import("./TripMap"), { ssr: false });
-import { addDays, addWeeks, differenceInCalendarWeeks, format, isSameDay, isToday, isYesterday, parseISO, startOfDay, startOfMonth, startOfWeek, subMonths } from "date-fns";
+import { addDays, differenceInCalendarWeeks, format, isSameDay, isToday, isYesterday, parseISO, startOfDay, startOfMonth, startOfWeek, subMonths } from "date-fns";
+import { formatWeekRange, getMaxWeekOffset, getWeekStart } from "@kjorebok/shared/week";
 import { nb } from "date-fns/locale";
 
 type DayLog = {
@@ -52,6 +53,11 @@ function formatMotion(
     parts.push(`${Math.round(trip.stoppedSeconds / 60)} min stopp`);
   }
   return parts.join(" · ");
+}
+
+/** Whole kroner: an estimate shown to the øre would claim more than it knows. */
+function formatCost(amount: number): string {
+  return `${Math.round(amount).toLocaleString("nb-NO")} kr`;
 }
 
 function formatDuration(start: string, end: string | null) {
@@ -107,10 +113,6 @@ function getTripEndLabel(
   return trip.endPlace?.label ?? trip.endPoi ?? trip.endAddress ?? "Ukjent slutt";
 }
 
-function getWeekStart(weekOffset: number): Date {
-  return startOfWeek(addWeeks(new Date(), -weekOffset), { weekStartsOn: 1 });
-}
-
 function buildWeekLog(trips: TripSummary[], weekOffset: number): DayLog[] {
   const weekStart = getWeekStart(weekOffset);
   const tripsByDay = new Map<string, TripSummary[]>();
@@ -142,35 +144,6 @@ function buildWeekLog(trips: TripSummary[], weekOffset: number): DayLog[] {
 
     return { day, trips: dayTrips, lastKnownAddress };
   }).filter((d): d is DayLog => d !== null);
-}
-
-function getMaxWeekOffset(trips: TripSummary[]): number {
-  if (trips.length === 0) return 0;
-
-  const currentWeekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
-  const earliestTripDay = startOfDay(
-    trips.reduce((earliest, trip) => {
-      const tripDate = parseISO(trip.startedAt);
-      return tripDate < earliest ? tripDate : earliest;
-    }, parseISO(trips[0].startedAt)),
-  );
-
-  return Math.max(
-    0,
-    differenceInCalendarWeeks(currentWeekStart, startOfWeek(earliestTripDay, { weekStartsOn: 1 }), { weekStartsOn: 1 }),
-  );
-}
-
-function formatWeekRange(weekStart: Date): string {
-  const firstDay = weekStart;
-  const lastDay = addDays(weekStart, 6);
-  const sameMonth = format(firstDay, "yyyy-MM", { locale: nb }) === format(lastDay, "yyyy-MM", { locale: nb });
-
-  if (sameMonth) {
-    return `${format(firstDay, "d.", { locale: nb })}–${format(lastDay, "d. MMMM yyyy", { locale: nb })}`;
-  }
-
-  return `${format(firstDay, "d. MMM", { locale: nb })}–${format(lastDay, "d. MMM yyyy", { locale: nb })}`;
 }
 
 export default function DashboardPage() {
@@ -222,8 +195,9 @@ export default function DashboardPage() {
 
   const handleMode = async (id: string, mode: TripMode) => {
     try {
-      await api.patch(`/trips/${id}`, { mode });
-      setTrips((prev) => prev.map((t) => t.id === id ? { ...t, mode } : t));
+      const updated = await api.patch<Trip>(`/trips/${id}`, { mode });
+      // A walk has no fuel cost; a car trip may now have one.
+      setTrips((prev) => prev.map((t) => t.id === id ? { ...t, mode, cost: updated.cost } : t));
     } catch (e: any) {
       alert(e.message ?? "Kunne ikke oppdatere turtype.");
     }
@@ -898,6 +872,14 @@ export default function DashboardPage() {
                       <div style={{ fontWeight: 800, fontSize: "1.25rem", letterSpacing: "-0.03em" }}>
                         {formatDistance(trip.distanceMeters)}
                       </div>
+                      {trip.cost && (
+                        <div
+                          title={`Anslag: ${trip.cost.energyUsed.toLocaleString("nb-NO")} ${trip.cost.unit} à ${trip.cost.pricePerUnit.toLocaleString("nb-NO")} kr`}
+                          style={{ color: "var(--text-muted)", fontSize: "0.85rem", fontWeight: 600 }}
+                        >
+                          ≈ {formatCost(trip.cost.amount)}
+                        </div>
+                      )}
                       <div
                         style={{
                           display: "inline-flex",

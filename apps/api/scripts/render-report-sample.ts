@@ -44,6 +44,8 @@ for (let i = 0; i < 34; i++) {
     odometerEnd: i % 11 === 3 ? null : odometer,
     distanceMeters,
     allowance: calculateAllowance(distanceMeters, 2026),
+    // The PDF does not show cost estimates.
+    cost: null,
   });
 }
 

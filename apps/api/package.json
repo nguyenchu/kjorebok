@@ -9,6 +9,7 @@
     "start": "node dist/index.js",
     "test": "tsc -p test/tsconfig.json && vitest run",
     "track:compare": "node --env-file-if-exists=.env --import tsx scripts/compare-track.ts",
+    "prices:refresh": "node --env-file-if-exists=.env --import tsx scripts/refresh-prices.ts",
     "track:reprocess": "node --env-file-if-exists=.env --import tsx scripts/reprocess-trips.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
@@ -21,7 +22,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^10.1.0",
-    "@fastify/jwt": "^9.1.0",
+    "@fastify/jwt": "^10.2.7",
     "@kjorebok/shared": "workspace:*",
     "@prisma/client": "^6.5.0",
     "bcryptjs": "^3.0.2",
