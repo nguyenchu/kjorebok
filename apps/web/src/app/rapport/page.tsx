@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { KjorebokReportResponse, TripPurpose, Vehicle } from "@kjorebok/shared";
+import type { KjorebokReportResponse, TripPurpose, UserSettings, Vehicle } from "@kjorebok/shared";
 import { format, parseISO } from "date-fns";
 import { nb } from "date-fns/locale";
 
@@ -41,6 +41,16 @@ function formatEstimate(value: number): string {
     currency: "NOK",
     maximumFractionDigits: 0,
   }).format(value);
+}
+
+function formatRate(value: number): string {
+  return value.toLocaleString("nb-NO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Accepts "3,5" and "3.5". */
+function parseRate(input: string): number | null {
+  const value = Number(input.trim().replace(",", "."));
+  return input.trim() !== "" && Number.isFinite(value) && value >= 0 && value <= 20 ? value : null;
 }
 
 function formatKm(meters: number): string {
@@ -82,6 +92,9 @@ export default function ReportPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
+  /** Kept as text so "3," can be typed on the way to "3,50"; null when not editing. */
+  const [rateDraft, setRateDraft] = useState<string | null>(null);
+  const [savingRate, setSavingRate] = useState(false);
 
   const startEditing = (row: { id: string; purposeNote: string | null }) => {
     setEditingId(row.id);
@@ -146,6 +159,19 @@ export default function ReportPage() {
     if (authLoading || !user) return;
     void loadReport();
   }, [authLoading, user, loadReport]);
+
+  const saveEmployerRate = async (employerRate: number | null) => {
+    setSavingRate(true);
+    try {
+      await api.patch<UserSettings>("/settings", { employerRate });
+      setRateDraft(null);
+      await loadReport();
+    } catch (e: any) {
+      alert(e.message ?? "Kunne ikke lagre satsen.");
+    } finally {
+      setSavingRate(false);
+    }
+  };
 
   const handleDownload = async (kind: "csv" | "pdf") => {
     setExporting(kind);
@@ -346,6 +372,120 @@ export default function ReportPage() {
               </div>
             ))}
           </div>
+
+          {(() => {
+            const latest = totals.ratesUsed[totals.ratesUsed.length - 1];
+            const taxFreeRate = latest?.taxFreeRate ?? 3.5;
+            const chipStyle = {
+              padding: "0.4rem 0.8rem",
+              background: "rgba(255,255,255,0.92)",
+              border: "1px solid var(--border)",
+              borderRadius: "999px",
+              fontSize: "0.8rem",
+              fontWeight: 600,
+              color: "var(--text)",
+              cursor: savingRate ? "default" : "pointer",
+            } as const;
+            return (
+              <div
+                style={{
+                  background: "rgba(255,255,255,0.96)",
+                  border: "1px solid var(--border)",
+                  borderRadius: "14px",
+                  padding: "0.8rem 1rem",
+                  marginBottom: "1.25rem",
+                  display: "flex",
+                  gap: "0.6rem",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  fontSize: "0.87rem",
+                }}
+              >
+                <span style={{ fontWeight: 600 }}>Sats arbeidsgiver betaler:</span>
+                {rateDraft === null ? (
+                  <>
+                    <span>
+                      {totals.employerRate !== null
+                        ? `${formatRate(totals.employerRate)} kr/km (egen sats)`
+                        : latest
+                          ? `${formatRate(latest.stateRate)} kr/km (statens sats)`
+                          : "statens sats"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRateDraft(totals.employerRate === null ? "" : formatRate(totals.employerRate))
+                      }
+                      style={chipStyle}
+                    >
+                      Endre
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoFocus
+                      value={rateDraft}
+                      onChange={(e) => setRateDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setRateDraft(null);
+                        if (e.key === "Enter") {
+                          const rate = parseRate(rateDraft);
+                          if (rate === null) alert("Skriv satsen som et tall, for eksempel 3,50.");
+                          else void saveEmployerRate(rate);
+                        }
+                      }}
+                      placeholder={`f.eks. ${formatRate(taxFreeRate)}`}
+                      maxLength={6}
+                      style={{ ...selectStyle, width: "6.5rem" }}
+                    />
+                    <span style={{ color: "var(--text-muted)" }}>kr/km</span>
+                    <button
+                      type="button"
+                      disabled={savingRate}
+                      onClick={() => {
+                        const rate = parseRate(rateDraft);
+                        if (rate === null) alert("Skriv satsen som et tall, for eksempel 3,50.");
+                        else void saveEmployerRate(rate);
+                      }}
+                      style={{ ...chipStyle, background: "var(--text)", color: "#fff", border: "none" }}
+                    >
+                      Lagre
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingRate}
+                      onClick={() => void saveEmployerRate(taxFreeRate)}
+                      style={chipStyle}
+                    >
+                      Skattefri sats ({formatRate(taxFreeRate)})
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingRate}
+                      onClick={() => void saveEmployerRate(null)}
+                      style={chipStyle}
+                    >
+                      Statens sats
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRateDraft(null)}
+                      style={{ ...chipStyle, border: "none", background: "none", color: "var(--text-muted)" }}
+                    >
+                      Avbryt
+                    </button>
+                  </>
+                )}
+                <span style={{ flexBasis: "100%", color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                  Bare delen opp til {formatRate(taxFreeRate)} kr/km er skattefri. Mange private arbeidsgivere
+                  betaler nettopp den, og da blir ingenting skattepliktig.
+                </span>
+              </div>
+            );
+          })()}
 
           {(totals.unverifiedRate || totals.missingPurpose > 0 || totals.odometerMismatches > 0) && (
             <div

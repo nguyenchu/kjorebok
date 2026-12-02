@@ -20,6 +20,11 @@ export interface UserSettings {
    * for SPOT_MARKUP. Required for those two plans, ignored otherwise.
    */
   homeChargePrice: number | null;
+  /**
+   * kr/km the employer pays in kjøregodtgjørelse. Null means statens sats.
+   * Only the part up to the skattefrie satsen is tax free.
+   */
+  employerRate: number | null;
 }
 
 export type UpdateUserSettingsDto = Partial<UserSettings>;

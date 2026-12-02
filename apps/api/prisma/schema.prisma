@@ -27,6 +27,10 @@ model User {
   /// kr/kWh including mva. The whole price for FIXED, the påslag on top of
   /// spot for SPOT_MARKUP; unused by the other plans.
   homeChargePrice Float?
+  /// kr/km the employer actually pays in kjøregodtgjørelse. Null means statens
+  /// sats, which many private employers do not pay; they often pay the
+  /// skattefrie satsen instead.
+  employerRate    Float?
 }
 
 model Place {

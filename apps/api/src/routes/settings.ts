@@ -8,6 +8,7 @@ const settingsSelect = {
   fastChargeShare: true,
   electricityPlan: true,
   homeChargePrice: true,
+  employerRate: true,
 } as const;
 
 const PLANS_WITH_PRICE = ["FIXED", "SPOT_MARKUP"] as const;
@@ -18,6 +19,8 @@ const updateSettingsSchema = z.object({
   electricityPlan: z.enum(["SPOT", "NORGESPRIS", ...PLANS_WITH_PRICE]).optional(),
   // A påslag can be zero; a whole price over 20 kr/kWh is a typo.
   homeChargePrice: z.number().finite().min(0).max(20).nullable().optional(),
+  // kr/km; null goes back to statens sats. Over 20 kr/km is a typo.
+  employerRate: z.number().finite().min(0).max(20).nullable().optional(),
 });
 
 /** Per-user choices that cost estimates depend on. */

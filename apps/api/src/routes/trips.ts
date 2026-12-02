@@ -250,7 +250,7 @@ async function buildKjorebokReport(
       },
     }),
     loadUserPlaces(userId),
-    prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true, employerRate: true } }),
     filters.vehicleId
       ? prisma.vehicle.findFirst({
           where: { id: filters.vehicleId, userId },
@@ -280,16 +280,16 @@ async function buildKjorebokReport(
       odometerStart: enriched.odometerStart,
       odometerEnd: enriched.odometerEnd,
       distanceMeters: enriched.distanceMeters,
-      allowance: calculateAllowance(enriched.distanceMeters, periodYearOf(enriched.startedAt)),
+      allowance: calculateAllowance(enriched.distanceMeters, periodYearOf(enriched.startedAt), user.employerRate),
       cost: costOf(enriched, enriched.vehicle),
     };
   });
 
   return {
     rows,
-    totals: summarizeRows(rows),
+    totals: summarizeRows(rows, user.employerRate),
     periodLabel: periodLabel(filters.year, filters.month),
-    owner: user,
+    owner: { name: user.name, email: user.email },
     vehicle,
     generatedAt: new Date(),
   };
