@@ -66,6 +66,34 @@ const selectStyle = {
   color: "var(--text)",
 } as const;
 
+const cardStyle = {
+  background: "rgba(255,255,255,0.96)",
+  border: "1px solid var(--border)",
+  borderRadius: "16px",
+  padding: "1rem 1.1rem",
+  marginBottom: "1.25rem",
+} as const;
+
+const tileGridStyle = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+  gap: "0.75rem",
+  marginTop: "0.85rem",
+} as const;
+
+function Tile({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div style={{ color: "var(--text-muted)", fontSize: "0.75rem", fontWeight: 600 }}>{label}</div>
+      <div style={{ fontSize: "1.15rem", fontWeight: 800, marginTop: "0.2rem" }}>{value}</div>
+    </div>
+  );
+}
+
+function formatAmount(value: number, unit: string): string {
+  return `${value.toLocaleString("nb-NO", { maximumFractionDigits: value < 10 ? 1 : 0 })} ${unit}`;
+}
+
 const cellStyle = {
   padding: "0.6rem 0.7rem",
   borderBottom: "1px solid var(--border)",
@@ -82,8 +110,11 @@ export default function ReportPage() {
     year: currentYear,
     month: null,
     vehicleId: null,
-    purpose: "WORK",
+    purpose: "ALL",
   });
+  // Functional update, so two quick changes in a row do not drop the first.
+  const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) =>
+    setFilters((current) => ({ ...current, [key]: value }));
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [report, setReport] = useState<KjorebokReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -199,6 +230,18 @@ export default function ReportPage() {
   if (authLoading || !user) return null;
 
   const totals = report?.totals;
+  // Godtgjørelse only means something when the period has work trips.
+  const hasWork = (totals?.workTripCount ?? 0) > 0;
+  const hasCost = totals ? totals.cost.tripsWithoutCost < totals.tripCount : false;
+  let kwh = 0;
+  let litres = 0;
+  let costedMeters = 0;
+  for (const row of report?.rows ?? []) {
+    if (!row.cost) continue;
+    if (row.cost.unit === "kWh") kwh += row.cost.energyUsed;
+    else litres += row.cost.energyUsed;
+    costedMeters += row.distanceMeters;
+  }
 
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto", padding: "2rem 1rem 3.5rem" }}>
@@ -217,10 +260,10 @@ export default function ReportPage() {
         >
           ← Tilbake til turlogg
         </button>
-        <h1 style={{ fontSize: "2rem", fontWeight: 800, letterSpacing: "-0.03em" }}>Kjøregodtgjørelse</h1>
+        <h1 style={{ fontSize: "2rem", fontWeight: 800, letterSpacing: "-0.03em" }}>Rapport</h1>
         <p style={{ color: "var(--text-muted)", fontSize: "0.95rem", marginTop: "0.3rem" }}>
-          Oppsummering av registrerte turer med satsene for kilometergodtgjørelse. Last ned som PDF eller CSV
-          når tallene ser riktige ut.
+          Hva kjøringen har kostet i strøm og drivstoff. Kjører du i jobben, ser du også
+          kilometergodtgjørelsen. Last ned kjøreboken som PDF eller CSV.
         </p>
       </div>
 
@@ -237,7 +280,7 @@ export default function ReportPage() {
           <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-soft)" }}>År</span>
           <select
             value={filters.year}
-            onChange={(e) => setFilters({ ...filters, year: Number(e.target.value) })}
+            onChange={(e) => setFilter("year", Number(e.target.value))}
             style={selectStyle}
           >
             {yearOptions.map((year) => (
@@ -252,9 +295,7 @@ export default function ReportPage() {
           <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-soft)" }}>Måned</span>
           <select
             value={filters.month ?? ""}
-            onChange={(e) =>
-              setFilters({ ...filters, month: e.target.value === "" ? null : Number(e.target.value) })
-            }
+            onChange={(e) => setFilter("month", e.target.value === "" ? null : Number(e.target.value))}
             style={selectStyle}
           >
             <option value="">Hele året</option>
@@ -270,9 +311,7 @@ export default function ReportPage() {
           <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-soft)" }}>Kjøretøy</span>
           <select
             value={filters.vehicleId ?? ""}
-            onChange={(e) =>
-              setFilters({ ...filters, vehicleId: e.target.value === "" ? null : e.target.value })
-            }
+            onChange={(e) => setFilter("vehicleId", e.target.value === "" ? null : e.target.value)}
             style={selectStyle}
           >
             <option value="">Alle kjøretøy</option>
@@ -288,12 +327,12 @@ export default function ReportPage() {
           <span style={{ fontSize: "0.78rem", fontWeight: 600, color: "var(--text-soft)" }}>Formål</span>
           <select
             value={filters.purpose}
-            onChange={(e) => setFilters({ ...filters, purpose: e.target.value as PurposeFilter })}
+            onChange={(e) => setFilter("purpose", e.target.value as PurposeFilter)}
             style={selectStyle}
           >
+            <option value="ALL">Alle turer</option>
             <option value="WORK">Yrkeskjøring</option>
             <option value="PRIVATE">Privat</option>
-            <option value="ALL">Alle turer</option>
           </select>
         </label>
 
@@ -338,42 +377,99 @@ export default function ReportPage() {
 
       {report && totals && !loading && (
         <>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-              gap: "0.75rem",
-              marginBottom: "1.25rem",
-            }}
-          >
-            {[
-              { label: "Turer", value: String(totals.tripCount) },
-              { label: "Yrkeskjøring", value: `${totals.workKm.toFixed(1)} km` },
-              { label: "Privat", value: `${totals.privateKm.toFixed(1)} km` },
-              { label: "Å utbetale", value: formatKr(totals.gross) },
-              { label: "Skattefritt", value: formatKr(totals.taxFree) },
-              { label: "Skattepliktig", value: formatKr(totals.taxable) },
-            ].map((tile) => (
-              <div
-                key={tile.label}
-                style={{
-                  background: "rgba(255,255,255,0.96)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "14px",
-                  padding: "0.9rem 1rem",
-                }}
-              >
-                <div style={{ color: "var(--text-muted)", fontSize: "0.75rem", fontWeight: 600 }}>
-                  {tile.label}
+          <div style={cardStyle}>
+            <div style={{ color: "var(--text-muted)", fontSize: "0.8rem", fontWeight: 600 }}>
+              Estimert strøm- og drivstoffkostnad
+            </div>
+            {hasCost ? (
+              <div style={{ fontSize: "2rem", fontWeight: 800, letterSpacing: "-0.02em", marginTop: "0.2rem" }}>
+                ≈ {formatEstimate(totals.cost.total)}
+              </div>
+            ) : (
+              <div style={{ fontSize: "0.95rem", marginTop: "0.4rem" }}>
+                {totals.tripCount === 0 ? (
+                  "Ingen turer i denne perioden."
+                ) : (
+                  <>
+                    Ingen anslag ennå.{" "}
+                    <a href="/vehicles" style={{ color: "inherit", fontWeight: 600 }}>
+                      Velg drivstoff på kjøretøyet
+                    </a>{" "}
+                    for å se hva turene koster.
+                  </>
+                )}
+              </div>
+            )}
+            <div style={tileGridStyle}>
+              <Tile label="Turer" value={String(totals.tripCount)} />
+              <Tile label="Kjørt" value={`${(totals.workKm + totals.privateKm).toFixed(1)} km`} />
+              {kwh > 0 && <Tile label="Strøm" value={formatAmount(kwh, "kWh")} />}
+              {litres > 0 && <Tile label="Drivstoff" value={formatAmount(litres, "l")} />}
+              {hasCost && costedMeters > 0 && (
+                <Tile
+                  label="Per km"
+                  value={`${(totals.cost.total / (costedMeters / 1000)).toLocaleString("nb-NO", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })} kr`}
+                />
+              )}
+              {hasCost && hasWork && <Tile label="Jobb" value={formatEstimate(totals.cost.work)} />}
+              {hasCost && hasWork && <Tile label="Privat" value={formatEstimate(totals.cost.private)} />}
+            </div>
+            {hasCost && (
+              <div style={{ color: "var(--text-muted)", fontSize: "0.78rem", marginTop: "0.85rem", lineHeight: 1.6 }}>
+                <div>
+                  Anslag ut fra distanse, forbruk og snittpriser, ikke kvitteringer. Kommer ikke med i CSV eller PDF.
                 </div>
-                <div style={{ fontSize: "1.25rem", fontWeight: 800, marginTop: "0.25rem" }}>
-                  {tile.value}
+                {totals.cost.tripsWithoutCost > 0 && (
+                  <div>
+                    {totals.cost.tripsWithoutCost === 1
+                      ? "1 tur har ikke anslag"
+                      : `${totals.cost.tripsWithoutCost} turer har ikke anslag`}{" "}
+                    (ikke bil, eller kjøretøyet mangler drivstoff).{" "}
+                    <a href="/vehicles" style={{ color: "inherit" }}>
+                      Velg drivstoff på kjøretøyet
+                    </a>
+                    .
+                  </div>
+                )}
+                {!totals.cost.final && (
+                  <div>Noen priser er ikke publisert ennå, så nyeste kjente pris er brukt.</div>
+                )}
+                {!totals.cost.verified && (
+                  <div>Nettleie, hurtiglading og strømstøtte bygger på anslag som ikke er kontrollert.</div>
+                )}
+                <div>
+                  Drivstoffpriser fra SSB. Strømpriser fra hvakosterstrommen.no. Strømavtale og prisområde
+                  velger du på <a href="/vehicles" style={{ color: "inherit" }}>kjøretøysiden</a>.
                 </div>
               </div>
-            ))}
+            )}
           </div>
 
-          {(() => {
+          {hasWork && (
+            <div style={cardStyle}>
+              <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>Kilometergodtgjørelse</div>
+              <div style={{ color: "var(--text-muted)", fontSize: "0.8rem", marginTop: "0.15rem" }}>
+                For yrkeskjøring med egen bil. Det arbeidsgiveren betaler deg per kilometer.
+              </div>
+              <div style={tileGridStyle}>
+                <Tile label="Yrkeskjøring" value={`${totals.workKm.toFixed(1)} km`} />
+                <Tile label="Å utbetale" value={formatKr(totals.gross)} />
+                <Tile label="Skattefritt" value={formatKr(totals.taxFree)} />
+                <Tile label="Skattepliktig" value={formatKr(totals.taxable)} />
+                {hasCost && (
+                  <Tile
+                    label={totals.gross >= totals.cost.work ? "Godtgjørelse over kostnad" : "Kostnad over godtgjørelse"}
+                    value={formatEstimate(Math.abs(totals.gross - totals.cost.work))}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
+          {hasWork && (() => {
             const latest = totals.ratesUsed[totals.ratesUsed.length - 1];
             const taxFreeRate = latest?.taxFreeRate ?? 3.5;
             const chipStyle = {
@@ -487,7 +583,7 @@ export default function ReportPage() {
             );
           })()}
 
-          {(totals.unverifiedRate || totals.missingPurpose > 0 || totals.odometerMismatches > 0) && (
+          {((hasWork && totals.unverifiedRate) || totals.missingPurpose > 0 || totals.odometerMismatches > 0) && (
             <div
               style={{
                 background: "rgba(251, 191, 36, 0.12)",
@@ -500,7 +596,7 @@ export default function ReportPage() {
                 lineHeight: 1.6,
               }}
             >
-              {totals.unverifiedRate && (
+              {hasWork && totals.unverifiedRate && (
                 <div>
                   Satsen for minst ett av årene er ikke kontrollert mot Skatteetaten ennå — sjekk beløpene før
                   du leverer.
@@ -523,70 +619,6 @@ export default function ReportPage() {
                   som ikke stemmer med den sporede distansen.
                 </div>
               )}
-            </div>
-          )}
-
-          {totals.cost.tripsWithoutCost < totals.tripCount && (
-            <div
-              style={{
-                background: "rgba(255,255,255,0.96)",
-                border: "1px solid var(--border)",
-                borderRadius: "16px",
-                padding: "1rem 1.1rem",
-                marginBottom: "1.25rem",
-              }}
-            >
-              <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>Estimert drivstoff- og strømkostnad</div>
-              <div style={{ color: "var(--text-muted)", fontSize: "0.8rem", marginTop: "0.15rem" }}>
-                Anslag ut fra distanse, forbruk og snittpriser. Ikke en del av kjøreboken, og kommer ikke med i
-                CSV eller PDF.
-              </div>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-                  gap: "0.75rem",
-                  marginTop: "0.85rem",
-                }}
-              >
-                {[
-                  { label: "Kostnad jobb", value: formatEstimate(totals.cost.work) },
-                  { label: "Godtgjørelse jobb", value: formatKr(totals.gross) },
-                  {
-                    label: totals.gross >= totals.cost.work ? "Godtgjørelse over kostnad" : "Kostnad over godtgjørelse",
-                    value: formatEstimate(Math.abs(totals.gross - totals.cost.work)),
-                  },
-                  { label: "Kostnad privat", value: formatEstimate(totals.cost.private) },
-                ].map((tile) => (
-                  <div key={tile.label}>
-                    <div style={{ color: "var(--text-muted)", fontSize: "0.75rem", fontWeight: 600 }}>
-                      {tile.label}
-                    </div>
-                    <div style={{ fontSize: "1.15rem", fontWeight: 800, marginTop: "0.2rem" }}>{tile.value}</div>
-                  </div>
-                ))}
-              </div>
-              <div style={{ color: "var(--text-muted)", fontSize: "0.78rem", marginTop: "0.85rem", lineHeight: 1.6 }}>
-                {totals.cost.tripsWithoutCost > 0 && (
-                  <div>
-                    {totals.cost.tripsWithoutCost === 1
-                      ? "1 tur har ikke anslag"
-                      : `${totals.cost.tripsWithoutCost} turer har ikke anslag`}{" "}
-                    (ikke bil, eller kjøretøyet mangler drivstoff).{" "}
-                    <a href="/vehicles" style={{ color: "inherit" }}>
-                      Velg drivstoff på kjøretøyet
-                    </a>
-                    .
-                  </div>
-                )}
-                {!totals.cost.final && (
-                  <div>Noen priser er ikke publisert ennå, så nyeste kjente pris er brukt.</div>
-                )}
-                {!totals.cost.verified && (
-                  <div>Nettleie, hurtiglading og strømstøtte bygger på anslag som ikke er kontrollert.</div>
-                )}
-                <div>Drivstoffpriser fra SSB. Strømpriser fra hvakosterstrommen.no.</div>
-              </div>
             </div>
           )}
 
@@ -624,7 +656,16 @@ export default function ReportPage() {
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead>
                     <tr style={{ background: "rgba(148,163,184,0.08)" }}>
-                      {["Dato", "Fra", "Til", "Formål", "Kjøretøy", "Distanse", "Godtgjørelse", "Est. kostnad"].map(
+                      {[
+                        "Dato",
+                        "Fra",
+                        "Til",
+                        "Formål",
+                        "Kjøretøy",
+                        "Distanse",
+                        "Est. kostnad",
+                        ...(hasWork ? ["Godtgjørelse"] : []),
+                      ].map(
                         (heading) => (
                           <th
                             key={heading}
@@ -699,14 +740,14 @@ export default function ReportPage() {
                         </td>
                         <td style={cellStyle}>{row.registration ?? "—"}</td>
                         <td style={cellStyle}>{formatKm(row.distanceMeters)}</td>
+                        <td style={cellStyle}>{row.cost ? formatEstimate(row.cost.amount) : "—"}</td>
                         {/* Kjøregodtgjørelse gjelder bare yrkeskjøring — et beløp
                             på en privattur motsier totalen, som holder dem utenfor. */}
-                        <td style={cellStyle}>
-                          {row.purpose === "WORK" ? formatKr(row.allowance.gross) : "—"}
-                        </td>
-                        <td style={{ ...cellStyle, color: "var(--text-muted)" }}>
-                          {row.cost ? formatEstimate(row.cost.amount) : "—"}
-                        </td>
+                        {hasWork && (
+                          <td style={{ ...cellStyle, color: "var(--text-muted)" }}>
+                            {row.purpose === "WORK" ? formatKr(row.allowance.gross) : "—"}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
