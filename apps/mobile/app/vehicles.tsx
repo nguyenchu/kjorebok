@@ -349,13 +349,17 @@ export default function VehiclesScreen() {
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Start når iPhone kobler seg til bilen</Text>
               <Text style={styles.emptyText}>
-                iPhone lar ikke apper se Bluetooth-tilkoblinger selv, men Snarveier kan si fra til Kjørebok:
+                Sett opp en automatisering én gang. Deretter får Kjørebok beskjed fra Snarveier ved hver tilkobling.
               </Text>
               <Text style={styles.stepText}>
                 1. Åpne Snarveier, velg Automatisering og trykk +.{"\n"}
-                2. Velg Bluetooth, velg bilen og «Er tilkoblet». Velg «Kjør umiddelbart».{"\n"}
+                2. Velg CarPlay og «Er tilkoblet». Velg «Kjør umiddelbart».{"\n"}
                 3. Legg til handlingen «Sitter i bilen» fra Kjørebok, og velg kjøretøyet.{"\n"}
-                4. Lag gjerne en til med «Er frakoblet» og «Gått ut av bilen», så avsluttes turen raskere.
+                4. Lag en ny CarPlay-automatisering med «Er frakoblet», «Kjør umiddelbart» og handlingen
+                «Gått ut av bilen», så kan Kjørebok avslutte turen raskere.
+              </Text>
+              <Text style={styles.emptyText}>
+                Bruker du Bluetooth i bilen, kan du velge Bluetooth som utløser og velge bilen der.
               </Text>
               <View style={styles.cardActions}>
                 <TouchableOpacity
