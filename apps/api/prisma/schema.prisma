@@ -31,6 +31,9 @@ model User {
   /// sats, which many private employers do not pay; they often pay the
   /// skattefrie satsen instead.
   employerRate    Float?
+  /// Pro lasts until this time; null means the user has never had Pro. Set by
+  /// the RevenueCat webhook (routes/billing.ts), or by hand for a free Pro.
+  proUntil        DateTime?
 }
 
 model Place {

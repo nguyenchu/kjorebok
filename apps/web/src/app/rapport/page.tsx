@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { KjorebokReportResponse, TripPurpose, UserSettings, Vehicle } from "@kjorebok/shared";
+import type { KjorebokReportResponse, PlanStatus, TripPurpose, UserSettings, Vehicle } from "@kjorebok/shared";
 import { formatTripCost } from "@kjorebok/shared";
 import { format, parseISO } from "date-fns";
 import { nb } from "date-fns/locale";
@@ -12,6 +12,26 @@ const MONTHS = [
   "Januar", "Februar", "Mars", "April", "Mai", "Juni",
   "Juli", "August", "September", "Oktober", "November", "Desember",
 ];
+
+/** Says which plan the user is on, and what Pro adds when downloads are locked. */
+function PlanNote({ plan }: { plan: PlanStatus }) {
+  const style = { fontSize: "0.78rem", color: "var(--text-soft)" } as const;
+  if (plan.plan === "PRO") {
+    return (
+      <span style={style}>
+        Pro{plan.proUntil && new Date(plan.proUntil).getFullYear() < 3000
+          ? ` til ${format(parseISO(plan.proUntil), "d. MMM yyyy", { locale: nb })}`
+          : ""}
+      </span>
+    );
+  }
+  if (!plan.enforced) return null;
+  return (
+    <span style={style}>
+      Gratis: {plan.tripsThisMonth}/{plan.tripLimit} turer denne måneden. Nedlasting krever Pro, som kjøpes i mobilappen.
+    </span>
+  );
+}
 
 type PurposeFilter = TripPurpose | "ALL";
 
@@ -121,6 +141,7 @@ export default function ReportPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<"csv" | "pdf" | null>(null);
+  const [plan, setPlan] = useState<PlanStatus | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -186,6 +207,11 @@ export default function ReportPage() {
       setLoading(false);
     }
   }, [filters]);
+
+  useEffect(() => {
+    if (authLoading || !user) return;
+    api.get<PlanStatus>("/plan").then(setPlan).catch(() => setPlan(null));
+  }, [authLoading, user]);
 
   useEffect(() => {
     if (authLoading || !user) return;
@@ -337,7 +363,8 @@ export default function ReportPage() {
           </select>
         </label>
 
-        <div style={{ display: "flex", gap: "0.4rem", marginLeft: "auto" }}>
+        <div style={{ display: "flex", gap: "0.4rem", marginLeft: "auto", alignItems: "center", flexWrap: "wrap" }}>
+          {plan && <PlanNote plan={plan} />}
           <button
             onClick={() => handleDownload("csv")}
             disabled={exporting !== null || !report}

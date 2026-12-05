@@ -72,7 +72,12 @@ export const api = {
     const res = await fetch(`${getBaseUrl()}${path}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      // A file download has no JSON body on success, but errors (such as the
+      // 402 that says a report needs Pro) carry the message to show.
+      const err = await res.json().catch(() => ({}));
+      throw new Error(formatApiError(err.error, `HTTP ${res.status}`));
+    }
     return res.blob();
   },
   post: <T>(path: string, body: unknown) =>

@@ -20,7 +20,7 @@ import * as Location from "expo-location";
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { AppState, Platform } from "react-native";
-import { api, getToken } from "./api";
+import { api, getToken, isProRequiredError } from "./api";
 import type { GpsPoint, Vehicle } from "@kjorebok/shared";
 import {
   addMotionTransitionListener,
@@ -977,6 +977,18 @@ async function startTrip(
     await sendNotification("Tur startet", startAddress ? `Fra: ${startAddress}` : "GPS-sporing er aktiv.");
     return true;
   } catch (error) {
+    if (isProRequiredError(error)) {
+      // Retrying would only be refused again on every fix, so stop detecting
+      // and say why. The free month starts over on the 1st, or Pro lifts it.
+      snapshot.state = "IDLE";
+      snapshot.startCandidateCount = 0;
+      snapshot.startFailCount = 0;
+      touch(snapshot, STATE_KEY, START_CANDIDATE_COUNT_KEY, START_FAIL_COUNT_KEY);
+      setStartReason(snapshot, error.message);
+      log(snapshot, error.message, "warn");
+      await sendNotification("Turen ble ikke registrert", error.message);
+      return false;
+    }
     const message = error instanceof Error && error.message ? `: ${error.message}` : ".";
     log(snapshot, `Kunne ikke starte tur${message}`, "error");
     // Stay in DETECTING_START rather than dropping to IDLE: the usual cause is
