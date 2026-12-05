@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIn
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { router, useFocusEffect } from "expo-router";
 import { useAuth } from "@/lib/auth";
+import { api } from "@/lib/api";
+import type { PlanStatus } from "@kjorebok/shared";
 import { getTrackerState } from "@/lib/tripTracker";
 import { assessTrackerHealth, type TrackerHealth } from "@/lib/trackerHealth";
 import { useOnAppActive } from "@/lib/useOnAppActive";
@@ -14,11 +16,18 @@ export default function ProfileScreen() {
   const { user, logout, deleteAccount } = useAuth();
   const [deleting, setDeleting] = useState(false);
   const [health, setHealth] = useState<TrackerHealth | null>(null);
+  const [plan, setPlan] = useState<PlanStatus | null>(null);
 
   // Refreshed on focus so returning from the tracking screen shows the new state.
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      api
+        .get<PlanStatus>("/plan")
+        .then((status) => {
+          if (active) setPlan(status);
+        })
+        .catch(() => {});
       getTrackerState()
         .then((tracker) => {
           if (active) setHealth(assessTrackerHealth(tracker));
@@ -101,6 +110,35 @@ export default function ProfileScreen() {
           </Text>
         </View>
       </View>
+
+      {plan && (
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Abonnement</Text>
+            <Text style={styles.rowValue}>{plan.plan === "PRO" ? "Pro" : "Gratis"}</Text>
+          </View>
+          {plan.plan === "PRO" && plan.proUntil && new Date(plan.proUntil).getFullYear() < 3000 && (
+            <>
+              <View style={styles.separator} />
+              <View style={styles.row}>
+                <Text style={styles.rowLabel}>Gjelder til</Text>
+                <Text style={styles.rowValue}>{format(new Date(plan.proUntil), "d. MMMM yyyy", { locale: nb })}</Text>
+              </View>
+            </>
+          )}
+          {plan.plan === "FREE" && plan.tripLimit !== null && (
+            <>
+              <View style={styles.separator} />
+              <View style={styles.row}>
+                <Text style={styles.rowLabel}>Turer denne måneden</Text>
+                <Text style={styles.rowValue}>
+                  {plan.tripsThisMonth} av {plan.tripLimit}
+                </Text>
+              </View>
+            </>
+          )}
+        </View>
+      )}
 
       <Text style={styles.sectionHeading}>Innstillinger</Text>
 
