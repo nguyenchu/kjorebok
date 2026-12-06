@@ -1,6 +1,9 @@
 name: Deploy Production
 
 on:
+  # En push til main deployer web og api. Android og porteføljen startes for hånd.
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       target:
@@ -29,12 +32,13 @@ env:
 
 concurrency:
   group: production-deploy
-  cancel-in-progress: true
+  # Ikke avbryt en deploy midt i; en ny push venter til den er ferdig.
+  cancel-in-progress: false
 
 jobs:
   deploy_app:
     name: Deploy web and api
-    if: github.event.inputs.target == 'both' || github.event.inputs.target == 'app'
+    if: github.event_name == 'push' || github.event.inputs.target == 'both' || github.event.inputs.target == 'app'
     runs-on: ubuntu-latest
     environment: production
 
