@@ -12,6 +12,8 @@ Registrerer turene dine automatisk. Kjørebok for jobb, skatt og godtgjørelse.
 ## Full beskrivelse
 Kjørebok fører kjøreboken for deg. Appen oppdager når du begynner å kjøre, registrerer turen med rute, start og slutt, og samler alt i en oversikt du kan levere til arbeidsgiver eller bruke i skattemeldingen.
 
+Merk: Kjørebok er ikke tilknyttet og representerer ikke Skatteetaten, staten eller noen annen offentlig myndighet. Satsene i appen er hentet fra offentlige kilder, som er lenket til nederst i beskrivelsen.
+
 AUTOMATISK REGISTRERING
 • Turene starter og slutter av seg selv når du kjører
 • Fungerer også når appen er lukket
@@ -31,6 +33,12 @@ FLERE BILER
 RAPPORTER
 • Kjørebok per måned eller år, filtrert på bil og formål
 • Last ned som PDF eller CSV
+
+KILDER FOR SATSER
+• Statens sats for kjøregodtgjørelse: Særavtale om dekning av utgifter til reise og kost innenlands, regjeringen.no: https://www.regjeringen.no/no/dokumenter/saravtale-om-dekning-av-utgifter-til-reise-og-kost-innenlands/id3083006/
+• Skattefri sats for bilgodtgjørelse: Skatteetaten: https://www.skatteetaten.no/satser/bilgodtgjorelse-kilometergodtgjorelse/
+• Om skattemeldingen: Skatteetaten: https://www.skatteetaten.no/person/skatt/skattemelding/
+Sjekk alltid gjeldende satser hos kilden. Kjørebok er ikke en offentlig tjeneste og leverer ingenting til Skatteetaten på dine vegne.
 
 PERSONVERN
 Posisjonen din brukes bare til å registrere turene dine. Den deles ikke med andre og brukes ikke til annonser. Du kan slette kontoen og alle turene fra appen når som helst.
