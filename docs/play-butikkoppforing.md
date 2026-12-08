@@ -91,21 +91,32 @@ Krav fra Google: en **nettadresse for sletting av konto** må oppgis: https://kj
 - Kontakt: velg en e-postadresse du vil gi ut offentlig, og personvernerklæring: https://kjorebok.nguyenchu.com/privacy
 
 ## Utgivelse
-1. Bygg `.aab`: `eas build --platform android --profile production` (produksjonsprofilen er `app-bundle`)
+Vanlige utgivelser går automatisk, se under. Manuell vei hvis automatikken ikke virker:
+1. Bygg `.aab`: `cd apps/mobile; npx.cmd eas-cli build --platform android --profile production` (produksjonsprofilen er `app-bundle`)
 2. Last opp til **Intern testing** først, installer fra Play på egen telefon, og test automatisk registrering
 3. Så Produksjon. Første gjennomgang av en app med bakgrunnsposisjon kan ta flere dager.
-4. Opplastingsnøkkelen Play forventer har SHA1 `50:4D:82:35:F6:17:4B:1E:7F:98:F4:02:AC:3A:07:AD:69:FF:C7:98`. EAS genererte sin egen nøkkel (`71:68:5D:…`), og bygg signert med den avvises. Derfor må `upload.keystore` legges inn i EAS (se under).
-5. Merk: Play App Signing er på for nye apper. Nåværende APK på nettsiden er signert med en annen nøkkel, så Play-versjonen og nedlastet APK kan ikke oppdatere hverandre. Brukere som allerede har APK-en må avinstallere først.
+4. Merk: Play App Signing er på for nye apper. Nåværende APK på nettsiden er signert med en annen nøkkel, så Play-versjonen og nedlastet APK kan ikke oppdatere hverandre. Brukere som allerede har APK-en må avinstallere først.
+
+På Windows blokkerer PowerShell `npx` (skript er slått av). Bruk `npx.cmd`, og kjør EAS-kommandoer fra `apps/mobile`, ellers finner ikke EAS prosjektet.
 
 ## Automatisk opplasting (GitHub Actions + EAS)
 `.github/workflows/android-play.yml` bygger på EAS og sender bygget til **intern testing** (`eas build --auto-submit`, submit-profilen `production` i `apps/mobile/eas.json`). Flytt bygget videre til produksjon i Play Console når det er testet.
 
-Engangsoppsett, gjøres av deg (hemmelighetene skal ikke i repoet):
-1. **Opplastingsnøkkel i EAS:** `cd apps/mobile; npx eas-cli credentials -p android` → `production` → *Keystore* → last opp `~/.kjorebok-keys/upload.keystore` med passordet derfra.
-2. **Tjenestekonto for Play:** lag en tjenestekonto og en JSON-nøkkel i Google Cloud. Inviter tjenestekontoens e-post i Play Console (*Brukere og tillatelser*) med tilgang til å lage utgivelser for Kjørebok. Last opp JSON-nøkkelen i samme `eas credentials`-meny (*Google Service Account*).
-3. **EXPO_TOKEN:** lag et tilgangstoken på expo.dev (*Account settings → Access tokens*) og legg det inn som hemmelighet `EXPO_TOKEN` i GitHub-miljøet `production`.
-
 Ny utgivelse:
 1. Øk `version` og `android.versionCode` i `apps/mobile/app.json` (versionCode må være høyere enn alt som er lastet opp til Play), og merge til main.
 2. `git tag android-v<versjon>` på main og `git push origin android-v<versjon>`. Workflowen stopper hvis taggen ikke stemmer med `app.json`.
-3. Følg bygget på expo.dev. Når det er ferdig, sender EAS det til intern testing.
+3. Følg bygget på expo.dev. Gratisplanen kan stå i kø en stund (over en halvtime er sett). Når bygget er ferdig, sender EAS det til intern testing.
+
+### Oppsett (gjort 8. desember 2026)
+Hemmelighetene ligger ikke i repoet. Lokale kopier ligger i `C:\Users\nguyen\.kjorebok-keys\`.
+
+| Del | Hvor | Detaljer |
+|---|---|---|
+| Opplastingsnøkkel | EAS, build credentials `ePCms9fw5c` (standard for `production`) | `upload.keystore`, PKCS12, alias `upload`, SHA1 `50:4D:82:35:F6:17:4B:1E:7F:98:F4:02:AC:3A:07:AD:69:FF:C7:98`. Passordet står i `upload-keystore.txt`. Den gamle EAS-genererte nøkkelen (`71:68:5D:…`, `K1p3L4lhJD`) ligger igjen, men brukes ikke: Play avviser bygg signert med den. |
+| Tjenestekonto | Google Cloud-prosjektet «Google Play Android Developer» (`api-7739361630956402671-917342`) | `kjorebok-eas@api-7739361630956402671-917342.iam.gserviceaccount.com`. Invitert i Play Console med tilgang bare til Kjørebok og bare *Gi ut apper til testmålgrupper*, så den kan ikke publisere til produksjon. JSON-nøkkelen er lastet opp i EAS (*Google Service Account → Play Store Submissions*). Lokal kopi: `play-service-account.json`. |
+| EXPO_TOKEN | GitHub-miljøet `production` | Tilgangstoken fra expo.dev (*Access tokens*). |
+
+Bytte eller fornye:
+- **Opplastingsnøkkel:** `npx.cmd eas-cli credentials -p android` → `production` → *Keystore* → *Set up a new keystore* → svar `n` på å generere ny → oppgi fil, passord og alias → sett som standard.
+- **Tjenestekontonøkkel:** lag ny JSON-nøkkel under *Keys* på tjenestekontoen i Google Cloud, last den opp i samme `eas credentials`-meny (*Google Service Account*), og slett den gamle nøkkelen i Google Cloud.
+- **EXPO_TOKEN:** lag nytt token på expo.dev og kjør `gh secret set EXPO_TOKEN --env production --repo nguyenchu/kjorebok`.
