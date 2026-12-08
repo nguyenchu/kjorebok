@@ -17,6 +17,23 @@ export function getApiBaseUrl(): string {
   return BASE_URL;
 }
 
+/** An error response from the API, with the status and code the message came with. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/** The API says the action needs Pro (HTTP 402, code PRO_REQUIRED). */
+export function isProRequiredError(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.status === 402;
+}
+
 let unauthorizedHandler: (() => void | Promise<void>) | null = null;
 
 function formatApiError(error: unknown, fallback: string): string {
@@ -87,7 +104,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (res.status === 401 && token && unauthorizedHandler) {
       await unauthorizedHandler();
     }
-    throw new Error(formatApiError(err.error, `HTTP ${res.status}`));
+    throw new ApiError(formatApiError(err.error, `HTTP ${res.status}`), res.status, err.code);
   }
   if (res.status === 204) return undefined as T;
   return res.json();

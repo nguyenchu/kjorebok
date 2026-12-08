@@ -8,6 +8,7 @@ import { vehicleRoutes } from "./routes/vehicles.js";
 import { rateRoutes } from "./routes/rates.js";
 import { priceRoutes } from "./routes/prices.js";
 import { settingsRoutes } from "./routes/settings.js";
+import { billingRoutes } from "./routes/billing.js";
 import { startPriceRefresh } from "./lib/prices/refresh.js";
 
 const app = Fastify({
@@ -40,6 +41,7 @@ await app.register(vehicleRoutes, { prefix: apiPrefix });
 await app.register(rateRoutes, { prefix: apiPrefix });
 await app.register(priceRoutes, { prefix: apiPrefix });
 await app.register(settingsRoutes, { prefix: apiPrefix });
+await app.register(billingRoutes, { prefix: apiPrefix });
 
 app.get(`${apiPrefix}/health`, async () => ({ ok: true }));
 

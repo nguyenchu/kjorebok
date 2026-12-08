@@ -1,8 +1,11 @@
 import { useCallback, useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Linking } from "react-native";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { router, useFocusEffect } from "expo-router";
 import { useAuth } from "@/lib/auth";
+import { api } from "@/lib/api";
+import type { PlanStatus } from "@kjorebok/shared";
+import { GOVERNMENT_DISCLAIMER, GOVERNMENT_SOURCES } from "@kjorebok/shared";
 import { getTrackerState } from "@/lib/tripTracker";
 import { assessTrackerHealth, type TrackerHealth } from "@/lib/trackerHealth";
 import { useOnAppActive } from "@/lib/useOnAppActive";
@@ -14,11 +17,18 @@ export default function ProfileScreen() {
   const { user, logout, deleteAccount } = useAuth();
   const [deleting, setDeleting] = useState(false);
   const [health, setHealth] = useState<TrackerHealth | null>(null);
+  const [plan, setPlan] = useState<PlanStatus | null>(null);
 
   // Refreshed on focus so returning from the tracking screen shows the new state.
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      api
+        .get<PlanStatus>("/plan")
+        .then((status) => {
+          if (active) setPlan(status);
+        })
+        .catch(() => {});
       getTrackerState()
         .then((tracker) => {
           if (active) setHealth(assessTrackerHealth(tracker));
@@ -102,6 +112,35 @@ export default function ProfileScreen() {
         </View>
       </View>
 
+      {plan && (
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Abonnement</Text>
+            <Text style={styles.rowValue}>{plan.plan === "PRO" ? "Pro" : "Gratis"}</Text>
+          </View>
+          {plan.plan === "PRO" && plan.proUntil && new Date(plan.proUntil).getFullYear() < 3000 && (
+            <>
+              <View style={styles.separator} />
+              <View style={styles.row}>
+                <Text style={styles.rowLabel}>Gjelder til</Text>
+                <Text style={styles.rowValue}>{format(new Date(plan.proUntil), "d. MMMM yyyy", { locale: nb })}</Text>
+              </View>
+            </>
+          )}
+          {plan.plan === "FREE" && plan.tripLimit !== null && (
+            <>
+              <View style={styles.separator} />
+              <View style={styles.row}>
+                <Text style={styles.rowLabel}>Turer denne måneden</Text>
+                <Text style={styles.rowValue}>
+                  {plan.tripsThisMonth} av {plan.tripLimit}
+                </Text>
+              </View>
+            </>
+          )}
+        </View>
+      )}
+
       <Text style={styles.sectionHeading}>Innstillinger</Text>
 
       <TouchableOpacity
@@ -134,6 +173,28 @@ export default function ProfileScreen() {
         <Text style={styles.navButtonText}>Mine kjøretøy</Text>
         <Text style={styles.navButtonChevron}>›</Text>
       </TouchableOpacity>
+
+      <Text style={[styles.sectionHeading, { marginTop: 20 }]}>Kilder</Text>
+      <View style={styles.card}>
+        <Text style={styles.disclaimer}>{GOVERNMENT_DISCLAIMER}</Text>
+        {GOVERNMENT_SOURCES.map((source) => (
+          <View key={source.url}>
+            <View style={styles.separator} />
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => void Linking.openURL(source.url)}
+              activeOpacity={0.7}
+              accessibilityRole="link"
+            >
+              <View style={styles.navButtonTextGroup}>
+                <Text style={styles.sourceLabel}>{source.label}</Text>
+                <Text style={styles.navButtonMeta}>{source.publisher}</Text>
+              </View>
+              <Text style={styles.navButtonChevron}>›</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+      </View>
 
       <TouchableOpacity style={styles.logoutButton} onPress={logout} activeOpacity={0.8}>
         <Text style={styles.logoutText}>Logg ut</Text>
@@ -241,4 +302,6 @@ const styles = StyleSheet.create({
   },
   deleteText: { fontSize: 16, fontWeight: "700", color: "#b91c1c" },
   buttonDisabled: { opacity: 0.7 },
+  disclaimer: { fontSize: 13, color: "#64748b", lineHeight: 19, paddingVertical: 16 },
+  sourceLabel: { fontSize: 15, fontWeight: "600", color: "#2563eb", marginBottom: 2 },
 });

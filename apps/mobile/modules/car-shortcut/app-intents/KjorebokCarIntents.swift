@@ -5,8 +5,8 @@ import Foundation
 // CarShortcut pod: Shortcuts only lists intents whose metadata Xcode extracts
 // from the app target.
 //
-// iOS gives apps no way to see car Bluetooth connections, but a personal
-// automation in Shortcuts ("When iPhone connects to <car>") can run these.
+// A personal automation in Shortcuts can run these on CarPlay or Bluetooth
+// connect and disconnect.
 // They only record the change; CarShortcutModule hands it to the tracker.
 
 private enum KjorebokCarShortcut {

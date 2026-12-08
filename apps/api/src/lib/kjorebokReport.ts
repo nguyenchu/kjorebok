@@ -479,6 +479,8 @@ function drawTotals(
       .join(" · ");
     const source = totals.employerRate === null ? "statens sats" : "arbeidsgivers sats";
     note(`Satser lagt til grunn, ${source} — ${rates}`);
+    // Mirrors SOURCE_STATE_RATE and SOURCE_TAX_FREE_RATE in @kjorebok/shared.
+    note("Kilder: statens sats fra regjeringen.no (særavtale om reise innenlands), skattefri sats fra skatteetaten.no.");
   }
   if (totals.privateKm > 0) {
     note(`Privatkjøring i perioden: ${formatNumber(totals.privateKm)} km. Gir ikke godtgjørelse.`);

@@ -13,6 +13,7 @@ import {
 } from "../lib/kjorebokReport.js";
 import { periodLabel, periodRange, periodSlug, periodYearOf } from "../lib/period.js";
 import { findMatchingPlace } from "../lib/placeMatcher.js";
+import { requirePro } from "../lib/plan.js";
 import { loadCostCalculator } from "../lib/tripCostLoader.js";
 import { POI_BACKFILL_BATCH, queuePoiLookup } from "../lib/tripPoi.js";
 import {
@@ -326,6 +327,7 @@ export async function tripRoutes(app: FastifyInstance) {
     if (!query.success) return reply.status(400).send({ error: query.error.flatten() });
 
     const userId = (request.user as any).sub;
+    if (!(await requirePro(reply, userId, "REPORT_DOWNLOAD"))) return reply;
     const report = await buildKjorebokReport(userId, query.data);
     if (!report) return reply.status(404).send({ error: "Not found" });
 
@@ -356,6 +358,7 @@ export async function tripRoutes(app: FastifyInstance) {
     if (!query.success) return reply.status(400).send({ error: query.error.flatten() });
 
     const userId = (request.user as any).sub;
+    if (!(await requirePro(reply, userId, "REPORT_DOWNLOAD"))) return reply;
     const report = await buildKjorebokReport(userId, query.data);
     if (!report) return reply.status(404).send({ error: "Not found" });
 
@@ -429,6 +432,7 @@ export async function tripRoutes(app: FastifyInstance) {
 
     const active = await prisma.trip.findFirst({ where: { userId, status: "ACTIVE" } });
     if (active) return reply.status(409).send({ error: "An active trip already exists" });
+    if (!(await requirePro(reply, userId, "UNLIMITED_TRIPS"))) return reply;
 
     // Falls back to the default vehicle so a trip is attributable from the
     // moment it starts, rather than only after the user edits it afterwards.
