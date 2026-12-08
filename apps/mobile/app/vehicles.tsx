@@ -34,6 +34,7 @@ import type {
   Vehicle,
   VehicleType,
 } from "@kjorebok/shared";
+import { SOURCE_ELECTRICITY } from "@kjorebok/shared";
 
 const TYPE_LABELS: Record<VehicleType, string> = {
   PRIVATE: "Privatbil",
@@ -510,6 +511,11 @@ export default function VehiclesScreen() {
               <Text style={[styles.emptyText, { marginBottom: 12 }]}>
                 Brukes til å anslå hva turene koster. Spotpriser fra hvakosterstrommen.no.
               </Text>
+              <TouchableOpacity onPress={() => void Linking.openURL(SOURCE_ELECTRICITY.url)} activeOpacity={0.7}>
+                <Text style={[styles.emptyText, { marginBottom: 12, color: "#2563eb" }]}>
+                  Kilde for Norgespris og strømstøtte: {SOURCE_ELECTRICITY.publisher} ›
+                </Text>
+              </TouchableOpacity>
 
               <Text style={styles.fieldLabel}>Strømavtale hjemme</Text>
               <View style={styles.typeRow}>
