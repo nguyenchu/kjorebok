@@ -1,10 +1,11 @@
 import { useCallback, useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Linking } from "react-native";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { router, useFocusEffect } from "expo-router";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import type { PlanStatus } from "@kjorebok/shared";
+import { GOVERNMENT_DISCLAIMER, GOVERNMENT_SOURCES } from "@kjorebok/shared";
 import { getTrackerState } from "@/lib/tripTracker";
 import { assessTrackerHealth, type TrackerHealth } from "@/lib/trackerHealth";
 import { useOnAppActive } from "@/lib/useOnAppActive";
@@ -173,6 +174,28 @@ export default function ProfileScreen() {
         <Text style={styles.navButtonChevron}>›</Text>
       </TouchableOpacity>
 
+      <Text style={[styles.sectionHeading, { marginTop: 20 }]}>Kilder</Text>
+      <View style={styles.card}>
+        <Text style={styles.disclaimer}>{GOVERNMENT_DISCLAIMER}</Text>
+        {GOVERNMENT_SOURCES.map((source) => (
+          <View key={source.url}>
+            <View style={styles.separator} />
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => void Linking.openURL(source.url)}
+              activeOpacity={0.7}
+              accessibilityRole="link"
+            >
+              <View style={styles.navButtonTextGroup}>
+                <Text style={styles.sourceLabel}>{source.label}</Text>
+                <Text style={styles.navButtonMeta}>{source.publisher}</Text>
+              </View>
+              <Text style={styles.navButtonChevron}>›</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+      </View>
+
       <TouchableOpacity style={styles.logoutButton} onPress={logout} activeOpacity={0.8}>
         <Text style={styles.logoutText}>Logg ut</Text>
       </TouchableOpacity>
@@ -279,4 +302,6 @@ const styles = StyleSheet.create({
   },
   deleteText: { fontSize: 16, fontWeight: "700", color: "#b91c1c" },
   buttonDisabled: { opacity: 0.7 },
+  disclaimer: { fontSize: 13, color: "#64748b", lineHeight: 19, paddingVertical: 16 },
+  sourceLabel: { fontSize: 15, fontWeight: "600", color: "#2563eb", marginBottom: 2 },
 });

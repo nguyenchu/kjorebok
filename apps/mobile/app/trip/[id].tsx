@@ -10,12 +10,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  Linking,
 } from "react-native";
 import { useLocalSearchParams, Stack } from "expo-router";
 import { WebView } from "react-native-webview";
 import { api } from "@/lib/api";
 import type { Trip, TripPurpose, TripStop } from "@kjorebok/shared";
-import { formatTripCost } from "@kjorebok/shared";
+import { formatTripCost, SOURCE_TAX_FREE_RATE } from "@kjorebok/shared";
 
 /** "Snitt 42 km/t · maks 78 km/t · 18 min i bevegelse · 4 min stopp", or "" before the trip is processed. */
 function formatMotion(
@@ -256,6 +257,12 @@ export default function TripDetailScreen() {
                   Skatteetaten krever at yrkesturer har oppgitt formål. Uten det teller ikke turen som
                   dokumentasjon for kjøregodtgjørelse.
                 </Text>
+                <Text
+                  style={[styles.hint, styles.link]}
+                  onPress={() => void Linking.openURL(SOURCE_TAX_FREE_RATE.url)}
+                >
+                  Les mer hos {SOURCE_TAX_FREE_RATE.publisher} ›
+                </Text>
               </>
             )}
 
@@ -367,6 +374,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
   },
   hint: { fontSize: 12, color: "#64748b", lineHeight: 18, marginTop: 14 },
+  link: { color: "#2563eb", marginTop: 6 },
   odometerRow: { flexDirection: "row", gap: 12 },
   odometerField: { flex: 1 },
   odometerCaption: { fontSize: 12, color: "#64748b", marginBottom: 6 },

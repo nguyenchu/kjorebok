@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import type { KjorebokReportResponse, PlanStatus, TripPurpose, UserSettings, Vehicle } from "@kjorebok/shared";
-import { formatTripCost } from "@kjorebok/shared";
+import { formatTripCost, SOURCE_STATE_RATE, SOURCE_TAX_FREE_RATE } from "@kjorebok/shared";
 import { format, parseISO } from "date-fns";
 import { nb } from "date-fns/locale";
 
@@ -606,6 +606,17 @@ export default function ReportPage() {
                 <span style={{ flexBasis: "100%", color: "var(--text-muted)", fontSize: "0.8rem" }}>
                   Bare delen opp til {formatRate(taxFreeRate)} kr/km er skattefri. Mange private arbeidsgivere
                   betaler nettopp den, og da blir ingenting skattepliktig.
+                </span>
+                <span style={{ flexBasis: "100%", color: "var(--text-muted)", fontSize: "0.8rem" }}>
+                  Kilder:{" "}
+                  <a href={SOURCE_STATE_RATE.url} target="_blank" rel="noopener noreferrer">
+                    statens sats ({SOURCE_STATE_RATE.publisher})
+                  </a>
+                  {" · "}
+                  <a href={SOURCE_TAX_FREE_RATE.url} target="_blank" rel="noopener noreferrer">
+                    skattefri sats ({SOURCE_TAX_FREE_RATE.publisher})
+                  </a>
+                  . Kjørebok representerer ikke Skatteetaten eller staten.
                 </span>
               </div>
             );
