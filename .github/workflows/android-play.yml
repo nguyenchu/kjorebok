@@ -1,0 +1,85 @@
+name: Android til Google Play
+
+# Bygger appen på EAS og sender den til intern testing i Google Play.
+# Start ved å pushe en tag som matcher versjonen i apps/mobile/app.json,
+# f.eks. `git tag android-v1.0.62 && git push origin android-v1.0.62`,
+# eller for hånd fra Actions-fanen.
+#
+# Krever, én gang (se docs/play-butikkoppforing.md, «Automatisk opplasting»):
+# - EXPO_TOKEN som hemmelighet i miljøet `production` i GitHub
+# - opplastingsnøkkelen (upload.keystore) lagt inn i EAS
+# - en Google-tjenestekonto med JSON-nøkkel lagt inn i EAS
+on:
+  push:
+    tags: ["android-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+concurrency:
+  group: android-play
+  cancel-in-progress: false
+
+jobs:
+  build_and_submit:
+    name: Build on EAS and submit to Play
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Check that EXPO_TOKEN is set
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "Missing required secret: EXPO_TOKEN" >&2
+            exit 1
+          fi
+
+      - name: Check that the tag matches app.json
+        if: startsWith(github.ref, 'refs/tags/')
+        working-directory: apps/mobile
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node <<'EOF'
+          const app = require("./app.json").expo;
+          const expected = `android-v${app.version}`;
+          if (process.env.TAG !== expected) {
+            throw new Error(`Tag ${process.env.TAG} does not match app.json version ${app.version}; expected ${expected}`);
+          }
+          console.log(`Version ${app.version}, versionCode ${app.android.versionCode}`);
+          EOF
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 10.32.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # --no-wait: EAS builds and submits on its own servers, so the runner
+      # does not sit idle for the 15–20 minutes the build takes.
+      - name: Build and submit
+        working-directory: apps/mobile
+        run: eas build --platform android --profile production --non-interactive --no-wait --auto-submit
