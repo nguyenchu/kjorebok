@@ -21,9 +21,10 @@ export default function TripMap({ route, stops }: Props) {
     if (!containerRef.current || route.length === 0) return;
 
     let map: any;
+    let cancelled = false;
 
     import("leaflet").then((L) => {
-      if (!containerRef.current) return;
+      if (cancelled || !containerRef.current) return;
 
       // Fix default marker icons
       delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -36,11 +37,17 @@ export default function TripMap({ route, stops }: Props) {
       const latlngs = route.map((p) => [p.lat, p.lng] as [number, number]);
       map = L.map(containerRef.current).fitBounds(L.latLngBounds(latlngs), { padding: [24, 24] });
 
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap",
+      const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "Tiles © Esri",
+        maxZoom: 19,
       }).addTo(map);
+      const streets = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap",
+      });
+      L.control.layers({ Satellitt: satellite, Kart: streets }, undefined, { position: "topright" }).addTo(map);
 
-      L.polyline(latlngs, { color: "#2563eb", weight: 4, opacity: 0.85 }).addTo(map);
+      L.polyline(latlngs, { color: "#ffffff", weight: 8, opacity: 0.9, lineCap: "round", lineJoin: "round" }).addTo(map);
+      L.polyline(latlngs, { color: "#2563eb", weight: 5, opacity: 1, lineCap: "round", lineJoin: "round" }).addTo(map);
 
       if (latlngs.length > 0) {
         L.circleMarker(latlngs[0], { radius: 7, color: "#16a34a", fillColor: "#16a34a", fillOpacity: 1 }).addTo(map);
@@ -55,6 +62,7 @@ export default function TripMap({ route, stops }: Props) {
     });
 
     return () => {
+      cancelled = true;
       map?.remove();
     };
   }, [route, stops]);

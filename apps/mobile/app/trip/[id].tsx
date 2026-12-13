@@ -60,10 +60,15 @@ function buildMapHtml(coordinates: { lat: number; lng: number }[], stops: TripSt
   <script>
     var latlngs = ${latlngs};
     var map = L.map('map');
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap'
+    var satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles © Esri', maxZoom: 19
     }).addTo(map);
-    var line = L.polyline(latlngs, { color: '#2563eb', weight: 4, opacity: 0.85 }).addTo(map);
+    var streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© OpenStreetMap'
+    });
+    L.control.layers({ 'Satellitt': satellite, 'Kart': streets }).addTo(map);
+    L.polyline(latlngs, { color: '#ffffff', weight: 8, opacity: 0.9, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+    var line = L.polyline(latlngs, { color: '#2563eb', weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round' }).addTo(map);
     map.fitBounds(line.getBounds(), { padding: [24, 24] });
     if (latlngs.length > 0) {
       L.circleMarker(latlngs[0], { radius: 7, color: '#16a34a', fillColor: '#16a34a', fillOpacity: 1 }).addTo(map);
