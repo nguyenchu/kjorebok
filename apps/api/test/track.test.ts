@@ -165,6 +165,15 @@ describe("processTrack: speed and time", () => {
     expect(result.avgMovingSpeedKmh).toBeLessThan(84);
     expect(Math.abs(result.movingSeconds - result.durationSeconds)).toBeLessThan(10);
   });
+
+  it("never reports an average above the top speed on a slow walk", () => {
+    const route = new Route().straight(700, kmh(2.5));
+    const points = sample(route, { intervalSeconds: 5, accuracy: 8, seed: 3, unknownSpeed: true });
+    const result = processTrack(points);
+
+    expect(result.avgMovingSpeedKmh).toBeLessThanOrEqual(result.maxSpeedKmh);
+    expect(result.avgMovingSpeedKmh).toBeLessThan(6);
+  });
 });
 
 describe("processTrack: input handling", () => {

@@ -257,6 +257,13 @@ export function processTrack(input: TrackPoint[], overrides: Partial<TrackOption
   );
   const speedsKmh = speeds.map(toKmh);
 
+  // Distance also counts slow movement that falls below movingSpeedMs (a walk, a
+  // queue), but movingSeconds does not, so distance / movingSeconds can exceed
+  // even the top speed. Then the trip's overall average is the honest figure.
+  const movingAverageMs = movingSeconds > 0 ? distanceMeters / movingSeconds : 0;
+  const avgMovingSpeedMs =
+    movingAverageMs > maxSpeedMs && durationSeconds > 0 ? distanceMeters / durationSeconds : movingAverageMs;
+
   const line = simplifyIndices(states, options.simplifyToleranceMeters).map((i) => ({
     timestamp: isoTime(states[i].time),
     lat: positions[i].lat,
@@ -272,7 +279,7 @@ export function processTrack(input: TrackPoint[], overrides: Partial<TrackOption
     movingSeconds,
     stoppedSeconds: durationSeconds - movingSeconds,
     maxSpeedKmh: toKmh(maxSpeedMs),
-    avgMovingSpeedKmh: movingSeconds > 0 ? toKmh(distanceMeters / movingSeconds) : 0,
+    avgMovingSpeedKmh: toKmh(avgMovingSpeedMs),
     inputPointCount: input.length,
     usedPointCount: states.length,
     rejectedPointCount: input.length - states.length,
