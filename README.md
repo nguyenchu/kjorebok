@@ -17,6 +17,16 @@ The demo uses invented data and the existing web map component. It keeps edits i
 
 For implementation details, start with [GPS processing](apps/api/src/lib/track), [shared domain types](packages/shared/src), and the [web demo](apps/web/src/app/demo).
 
+## Screenshots
+
+> Plassholdere — legg bildene i `docs/screenshots/` og bytt ut linjene under.
+
+| Web: turlogg | Web: kart over tur | Mobil: opptak |
+|---|---|---|
+| ![Turlogg (web) – TODO: docs/screenshots/web-log.png](docs/screenshots/web-log.png) | ![Turkart (web) – TODO: docs/screenshots/web-map.png](docs/screenshots/web-map.png) | ![Opptak (mobil) – TODO: docs/screenshots/mobile-recording.png](docs/screenshots/mobile-recording.png) |
+
+Demo-video / GIF: _TODO — legg inn lenke her._
+
 ## Technical decisions and tradeoffs
 
 - **Expo for mobile, Next.js for web:** shared domain types support different interfaces for recording trips and reviewing history. Background location and permissions still require platform-specific device testing.
@@ -55,6 +65,22 @@ packages/
 - **Real CI/CD** — GitHub Actions builds and deploys web + API and produces a downloadable Android APK, versioned independently of the visible semver.
 - **Containerized local dev** — `docker compose up` gives a real Postgres; Prisma migrations are checked in.
 - **Automated mobile testing** — Maestro E2E flows (see `docs/maestro-mobile-testing.md`).
+
+## Quick start (kort versjon)
+
+Krever Node 22, pnpm (via corepack) og Docker.
+
+```bash
+nvm use
+corepack pnpm install
+docker compose up -d                                   # Postgres
+cp apps/api/.env.example apps/api/.env                 # og tilsvarende for web/mobile
+corepack pnpm --filter @kjorebok/api exec prisma generate
+corepack pnpm --filter @kjorebok/api exec prisma migrate deploy
+corepack pnpm dev                                      # web på :3021, API på :3020
+```
+
+Detaljer, mobil-emulator og APK-bygg står under [Lokal utvikling](#lokal-utvikling).
 
 ## Lokal utvikling
 
@@ -117,7 +143,7 @@ EXPO_PUBLIC_API_URL=http://10.0.2.2:3020
 Etter at `nvm use` er kjørt:
 
 ```bash
-corepack pnpm dev:local
+corepack pnpm dev
 ```
 
 Det starter:
