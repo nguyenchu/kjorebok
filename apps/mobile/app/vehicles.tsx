@@ -34,7 +34,7 @@ import type {
   Vehicle,
   VehicleType,
 } from "@kjorebok/shared";
-import { SOURCE_ELECTRICITY } from "@kjorebok/shared";
+import { SOURCE_ELECTRICITY, SOURCE_STATE_RATE, SOURCE_TAX_FREE_RATE } from "@kjorebok/shared";
 
 const TYPE_LABELS: Record<VehicleType, string> = {
   PRIVATE: "Privatbil",
@@ -81,6 +81,16 @@ function needsHomePrice(plan: ElectricityPlan): boolean {
 function parsePrice(input: string): number | null {
   const value = Number(input.trim().replace(",", "."));
   return input.trim() !== "" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** kr/km. Same limits as the API and the web report. */
+function parseEmployerRate(input: string): number | null {
+  const rate = parsePrice(input);
+  return rate !== null && rate <= 20 ? rate : null;
+}
+
+function formatRate(value: number): string {
+  return value.toFixed(2).replace(".", ",");
 }
 
 const ENERGY_ORDER: EnergyType[] = ["ELECTRIC", "PETROL", "DIESEL", "HYBRID"];
@@ -133,6 +143,9 @@ export default function VehiclesScreen() {
   /** A plan picked that needs a price, shown until the price is saved with it. */
   const [pendingPlan, setPendingPlan] = useState<ElectricityPlan | null>(null);
   const [priceDraft, setPriceDraft] = useState("");
+  /** The employer rate being typed; null when the field is closed. */
+  const [rateDraft, setRateDraft] = useState<string | null>(null);
+  const [savingRate, setSavingRate] = useState(false);
   const [carDevices, setCarDevices] = useState<CarDevice[]>([]);
   const [pickingFor, setPickingFor] = useState<string | null>(null);
   const [pairedDevices, setPairedDevices] = useState<PairedDevice[]>([]);
@@ -147,7 +160,7 @@ export default function VehiclesScreen() {
         result.map(({ id, label, registration }) => ({ id, label, registration }))
       );
       setCarDevices(await getCarDevices());
-      // Settings only refine cost estimates; the screen works without them.
+      // Settings only refine estimates and reports; the screen works without them.
       setSettings(await api.get<UserSettings>("/settings").catch(() => null));
       const fallback = result.find((vehicle) => vehicle.isDefault) ?? result[0] ?? null;
       await setSelectedVehicleId(fallback?.id ?? null);
@@ -218,16 +231,38 @@ export default function VehiclesScreen() {
     }
   };
 
-  const updateSettings = async (change: UpdateUserSettingsDto) => {
-    if (!settings) return;
+  /** Resolves to false when nothing was saved. */
+  const updateSettings = async (change: UpdateUserSettingsDto): Promise<boolean> => {
+    if (!settings) return false;
     const previous = settings;
     setSettings({ ...settings, ...change });
     try {
       setSettings(await api.patch<UserSettings>("/settings", change));
+      return true;
     } catch (error) {
       setSettings(previous);
       Alert.alert("Kunne ikke lagre", error instanceof Error ? error.message : "Prøv igjen senere.");
+      return false;
     }
+  };
+
+  /** null goes back to statens sats. The field stays open if saving fails. */
+  const saveEmployerRate = async (employerRate: number | null) => {
+    setSavingRate(true);
+    try {
+      if (await updateSettings({ employerRate })) setRateDraft(null);
+    } finally {
+      setSavingRate(false);
+    }
+  };
+
+  const submitEmployerRate = () => {
+    const rate = parseEmployerRate(rateDraft ?? "");
+    if (rate === null) {
+      Alert.alert("Ugyldig sats", "Skriv satsen som et tall mellom 0 og 20, for eksempel 3,50.");
+      return;
+    }
+    void saveEmployerRate(rate);
   };
 
   const shownPlan = pendingPlan ?? settings?.electricityPlan ?? "SPOT";
@@ -601,6 +636,89 @@ export default function VehiclesScreen() {
                   );
                 })}
               </View>
+            </View>
+          )}
+
+          {settings && (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Sats arbeidsgiver betaler</Text>
+              <Text style={[styles.emptyText, { marginBottom: 12 }]}>
+                Brukes til å regne ut kjøregodtgjørelsen for yrkesturer i rapporten. Bare delen opp til den
+                skattefrie satsen er skattefri.
+              </Text>
+
+              {rateDraft === null ? (
+                <TouchableOpacity
+                  onPress={() =>
+                    setRateDraft(settings.employerRate === null ? "" : formatRate(settings.employerRate))
+                  }
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.emptyText, { marginBottom: 12 }]}>
+                    {settings.employerRate === null
+                      ? "Statens sats"
+                      : `${formatRate(settings.employerRate)} kr/km (egen sats)`}{" "}
+                    · <Text style={styles.cardActionText}>Endre</Text>
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <>
+                  <Text style={styles.fieldLabel}>Egen sats, kr/km</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={rateDraft}
+                    onChangeText={setRateDraft}
+                    onSubmitEditing={submitEmployerRate}
+                    placeholder="f.eks. 3,50"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="decimal-pad"
+                    maxLength={6}
+                    autoFocus
+                    editable={!savingRate}
+                    accessibilityLabel="Egen sats i kroner per kilometer"
+                  />
+                  <TouchableOpacity
+                    style={[styles.primaryButton, savingRate && styles.buttonDisabled]}
+                    onPress={submitEmployerRate}
+                    disabled={savingRate}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.primaryButtonText}>Lagre sats</Text>
+                  </TouchableOpacity>
+                  {settings.employerRate !== null && (
+                    <TouchableOpacity
+                      style={styles.linkButton}
+                      onPress={() => void saveEmployerRate(null)}
+                      disabled={savingRate}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={[styles.linkButtonText, { color: "#2563eb" }]}>Bruk statens sats</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    style={styles.linkButton}
+                    onPress={() => setRateDraft(null)}
+                    disabled={savingRate}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.linkButtonText}>Avbryt</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+
+              {[SOURCE_STATE_RATE, SOURCE_TAX_FREE_RATE].map((source) => (
+                <TouchableOpacity
+                  key={source.url}
+                  onPress={() => void Linking.openURL(source.url)}
+                  activeOpacity={0.7}
+                  accessibilityRole="link"
+                >
+                  <Text style={[styles.emptyText, { color: "#2563eb" }]}>
+                    {source.label}: {source.publisher} ›
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
           )}
 
