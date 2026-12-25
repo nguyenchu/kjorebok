@@ -35,6 +35,8 @@ export interface PeriodPrice {
   /** YYYY-MM-DD */
   periodEnd: string;
   pricePerUnit: number;
+  /** ISO timestamp: when the price was last fetched from its source. */
+  fetchedAt: string;
 }
 
 export interface ManualPriceInfo {

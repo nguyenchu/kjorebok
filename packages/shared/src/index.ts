@@ -5,6 +5,7 @@ export * from "./types/vehicle";
 export * from "./types/report";
 export * from "./rates";
 export * from "./types/prices";
+export * from "./priceFetch";
 export * from "./format";
 export * from "./plan";
 export * from "./sources";

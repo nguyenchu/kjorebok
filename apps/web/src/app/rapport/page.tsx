@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { KjorebokReportResponse, PlanStatus, TripPurpose, UserSettings, Vehicle } from "@kjorebok/shared";
+import { PriceFetchNote } from "@/lib/PriceFetchNote";
+import type { EnergyPrices, KjorebokReportResponse, PlanStatus, TripPurpose, UserSettings, Vehicle } from "@kjorebok/shared";
 import { formatTripCost, SOURCE_STATE_RATE, SOURCE_TAX_FREE_RATE } from "@kjorebok/shared";
 import { format, parseISO } from "date-fns";
 import { nb } from "date-fns/locale";
@@ -142,6 +143,7 @@ export default function ReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<"csv" | "pdf" | null>(null);
   const [plan, setPlan] = useState<PlanStatus | null>(null);
+  const [prices, setPrices] = useState<EnergyPrices | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -211,6 +213,7 @@ export default function ReportPage() {
   useEffect(() => {
     if (authLoading || !user) return;
     api.get<PlanStatus>("/plan").then(setPlan).catch(() => setPlan(null));
+    api.get<EnergyPrices>("/prices").then(setPrices).catch(() => setPrices(null));
   }, [authLoading, user]);
 
   useEffect(() => {
@@ -472,6 +475,7 @@ export default function ReportPage() {
                   Drivstoffpriser fra SSB. Strømpriser fra hvakosterstrommen.no. Strømavtale og prisområde
                   velger du på <a href="/vehicles" style={{ color: "inherit" }}>kjøretøysiden</a>.
                 </div>
+                <PriceFetchNote prices={prices} fuel={litres > 0} electricity={kwh > 0} />
               </div>
             )}
           </div>

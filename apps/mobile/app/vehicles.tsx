@@ -27,6 +27,7 @@ import {
 } from "@/lib/tripTracker";
 import type {
   ElectricityPlan,
+  EnergyPrices,
   EnergyType,
   PriceArea,
   UpdateUserSettingsDto,
@@ -34,7 +35,7 @@ import type {
   Vehicle,
   VehicleType,
 } from "@kjorebok/shared";
-import { SOURCE_ELECTRICITY, SOURCE_STATE_RATE, SOURCE_TAX_FREE_RATE } from "@kjorebok/shared";
+import { describePriceFetch, SOURCE_ELECTRICITY, SOURCE_STATE_RATE, SOURCE_TAX_FREE_RATE } from "@kjorebok/shared";
 
 const TYPE_LABELS: Record<VehicleType, string> = {
   PRIVATE: "Privatbil",
@@ -140,6 +141,7 @@ export default function VehiclesScreen() {
   /** Vehicle whose energy picker is open on its card. */
   const [energyFor, setEnergyFor] = useState<string | null>(null);
   const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [prices, setPrices] = useState<EnergyPrices | null>(null);
   /** A plan picked that needs a price, shown until the price is saved with it. */
   const [pendingPlan, setPendingPlan] = useState<ElectricityPlan | null>(null);
   const [priceDraft, setPriceDraft] = useState("");
@@ -162,6 +164,7 @@ export default function VehiclesScreen() {
       setCarDevices(await getCarDevices());
       // Settings only refine estimates and reports; the screen works without them.
       setSettings(await api.get<UserSettings>("/settings").catch(() => null));
+      setPrices(await api.get<EnergyPrices>("/prices").catch(() => null));
       const fallback = result.find((vehicle) => vehicle.isDefault) ?? result[0] ?? null;
       await setSelectedVehicleId(fallback?.id ?? null);
     } catch (error) {
@@ -290,6 +293,13 @@ export default function VehiclesScreen() {
   };
 
   const hasElectric = vehicles.some((vehicle) => vehicle.energyType === "ELECTRIC");
+  const priceFetch =
+    prices &&
+    describePriceFetch(prices, {
+      fuel: vehicles.some((vehicle) => vehicle.energyType !== null && vehicle.energyType !== "ELECTRIC"),
+      electricity: hasElectric,
+      area: settings?.priceArea,
+    });
 
   /** Sets only the energy type; the consumption falls back to the default for it. */
   const handleSetEnergy = async (vehicle: Vehicle, next: EnergyType) => {
@@ -538,6 +548,13 @@ export default function VehiclesScreen() {
                 </View>
                 );
             })
+          )}
+
+          {priceFetch && (
+            <View style={styles.priceFetch}>
+              <Text style={styles.cardMeta}>{priceFetch.text}</Text>
+              {priceFetch.warning && <Text style={styles.priceWarning}>{priceFetch.warning}</Text>}
+            </View>
           )}
 
           {settings && hasElectric && (
@@ -858,6 +875,8 @@ const styles = StyleSheet.create({
   cardTitleGroup: { flex: 1, paddingRight: 12 },
   cardTitle: { fontSize: 16, fontWeight: "700", color: "#0f172a", marginBottom: 4 },
   cardMeta: { fontSize: 13, color: "#64748b" },
+  priceFetch: { marginBottom: 12, paddingHorizontal: 4 },
+  priceWarning: { fontSize: 13, color: "#b45309", marginTop: 2 },
   badge: {
     backgroundColor: "#dbeafe",
     borderRadius: 999,
