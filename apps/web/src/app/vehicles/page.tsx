@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import type {
   CreateVehicleDto,
   ElectricityPlan,
+  EnergyPrices,
   EnergyType,
   PriceArea,
   UpdateVehicleDto,
@@ -14,6 +15,7 @@ import type {
   Vehicle,
   VehicleType,
 } from "@kjorebok/shared";
+import { PriceFetchNote } from "@/lib/PriceFetchNote";
 
 const TYPE_LABELS: Record<VehicleType, string> = {
   PRIVATE: "Privatbil",
@@ -133,6 +135,7 @@ export default function VehiclesPage() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [prices, setPrices] = useState<EnergyPrices | null>(null);
   /** A plan picked that needs a price, shown until the price is saved with it. */
   const [pendingPlan, setPendingPlan] = useState<ElectricityPlan | null>(null);
   const [priceDraft, setPriceDraft] = useState("");
@@ -153,6 +156,7 @@ export default function VehiclesPage() {
       .then(setSettings)
       // Settings only refine cost estimates; the page works without them.
       .catch(() => setSettings(null));
+    api.get<EnergyPrices>("/prices").then(setPrices).catch(() => setPrices(null));
   }, [user, authLoading, router]);
 
   const reload = async () => {
@@ -474,6 +478,14 @@ export default function VehiclesPage() {
           ))}
         </div>
       )}
+
+      <PriceFetchNote
+        prices={prices}
+        fuel={vehicles.some((vehicle) => vehicle.energyType !== null && vehicle.energyType !== "ELECTRIC")}
+        electricity={hasElectric}
+        area={settings?.priceArea}
+        style={{ marginTop: "0.9rem" }}
+      />
 
       {settings && hasElectric && (
         <div

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toPeriodPrice } from "../src/lib/prices/periodPrice.js";
 import { parseSsbFuelPrices, parseSsbMonth } from "../src/lib/prices/ssb.js";
 import { averageSpotPrice } from "../src/lib/prices/spot.js";
 
@@ -50,6 +51,28 @@ describe("SSB fuel prices", () => {
   it("skips months without a value", () => {
     const prices = parseSsbFuelPrices({ ...ssbResponse, value: [null, 26.18, 25.67, 21.48, 27.52, 27.26] });
     expect(prices).toHaveLength(5);
+  });
+});
+
+describe("period price on the wire", () => {
+  it("sends whole dates for the period and the full time it was fetched", () => {
+    expect(
+      toPeriodPrice({
+        periodStart: new Date("2026-11-01T00:00:00.000Z"),
+        periodEnd: new Date("2026-11-30T00:00:00.000Z"),
+        pricePerUnit: 23.4,
+        fetchedAt: new Date("2026-12-25T08:15:00.000Z"),
+      })
+    ).toEqual({
+      periodStart: "2026-11-01",
+      periodEnd: "2026-11-30",
+      pricePerUnit: 23.4,
+      fetchedAt: "2026-12-25T08:15:00.000Z",
+    });
+  });
+
+  it("stays null when no price is stored", () => {
+    expect(toPeriodPrice(null)).toBeNull();
   });
 });
 
