@@ -41,7 +41,7 @@ KILDER FOR SATSER
 Sjekk alltid gjeldende satser hos kilden. Kjørebok er ikke en offentlig tjeneste og leverer ingenting til Skatteetaten på dine vegne.
 
 PERSONVERN
-Posisjonen din brukes bare til å registrere turene dine. Den deles ikke med andre og brukes ikke til annonser. Du kan slette kontoen og alle turene fra appen når som helst.
+Posisjonen din brukes til å registrere turene dine og finne adresser og stedsnavn. Den selges ikke og brukes ikke til annonser. Du kan slette kontoen og alle turene fra appen når som helst.
 
 Kjørebok er laget i Norge av en enkeltperson. Tilbakemeldinger er velkomne.
 
@@ -103,7 +103,7 @@ På Windows blokkerer PowerShell `npx` (skript er slått av). Bruk `npx.cmd`, og
 `.github/workflows/android-play.yml` bygger på EAS og sender bygget til **intern testing** (`eas build --auto-submit`, submit-profilen `production` i `apps/mobile/eas.json`). Flytt bygget videre til produksjon i Play Console når det er testet.
 
 Ny utgivelse:
-1. Øk `version` og `android.versionCode` i `apps/mobile/app.json` (versionCode må være høyere enn alt som er lastet opp til Play), og merge til main.
+1. Øk `version`, `android.versionCode` og `ios.buildNumber` i `apps/mobile/app.json`, og merge til main. `corepack pnpm mobile:bump` øker alle tre og committer. versionCode må være høyere enn alt som er lastet opp til Play, og buildNumber følger samme tall.
 2. `git tag android-v<versjon>` på main og `git push origin android-v<versjon>`. Workflowen stopper hvis taggen ikke stemmer med `app.json`.
 3. Følg bygget på expo.dev. Gratisplanen kan stå i kø en stund (over en halvtime er sett). Når bygget er ferdig, sender EAS det til intern testing.
 

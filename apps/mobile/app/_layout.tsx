@@ -54,7 +54,7 @@ function TrackingBootstrap() {
 
       Alert.alert(
         "Automatisk turregistrering",
-        "Kjørebok bruker GPS til å oppdage når du starter og avslutter en kjøretur — helt automatisk, uten at du trenger å gjøre noe.\n\nLokasjonen din brukes kun til å registrere turer og deles ikke med andre.",
+        "Kjørebok bruker GPS til å oppdage når du starter og avslutter en kjøretur — helt automatisk, uten at du trenger å gjøre noe.\n\nLokasjonen din brukes til å registrere turer og finne adresser og stedsnavn, aldri til reklame.",
         [
           {
             text: "Gi tillatelse",

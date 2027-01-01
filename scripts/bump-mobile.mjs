@@ -16,6 +16,8 @@ const nextVersionCode = currentVersionCode + 1;
 
 appJson.expo.version = next;
 appJson.expo.android.versionCode = nextVersionCode;
+// App Store Connect also refuses a build number it has seen for this version.
+appJson.expo.ios.buildNumber = String(nextVersionCode);
 writeFileSync(appJsonPath, JSON.stringify(appJson, null, 2) + "\n");
 
 execSync(`git add ${appJsonPath}`, { stdio: "inherit" });
