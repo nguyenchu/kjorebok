@@ -9,8 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.nguyenchu.kjorebok",
+      "buildNumber": "63",
       "infoPlist": {
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Kjørebok bruker GPS til å oppdage automatisk når du starter og avslutter en kjøretur. Lokasjonen brukes kun til turregistrering og deles ikke med andre.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Kjørebok bruker GPS til å oppdage automatisk når du starter og avslutter en kjøretur. Lokasjonen brukes til å registrere turer og finne adresser og stedsnavn, aldri til reklame.",
         "NSLocationAlwaysUsageDescription": "For å registrere turer automatisk mens du kjører trenger Kjørebok tilgang til GPS hele tiden — også når appen er lukket.",
         "NSLocationWhenInUseUsageDescription": "Kjørebok bruker GPS til å registrere start og stopp på turer automatisk.",
         "UIBackgroundModes": [
@@ -48,7 +50,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Kjørebok bruker GPS til å oppdage automatisk når du starter og avslutter en kjøretur. Lokasjonen brukes kun til turregistrering og deles ikke med andre.",
+          "locationAlwaysAndWhenInUsePermission": "Kjørebok bruker GPS til å oppdage automatisk når du starter og avslutter en kjøretur. Lokasjonen brukes til å registrere turer og finne adresser og stedsnavn, aldri til reklame.",
           "locationAlwaysPermission": "For å registrere turer automatisk mens du kjører trenger Kjørebok tilgang til GPS hele tiden — også når appen er lukket.",
           "locationWhenInUsePermission": "Kjørebok bruker GPS til å registrere start og stopp på turer automatisk.",
           "isAndroidBackgroundLocationEnabled": true,
