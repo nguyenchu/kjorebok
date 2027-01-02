@@ -1,3 +1,4 @@
 appId: com.nguyenchu.kjorebok
 ---
-- tapOn: "Ikke nå"
+# iOS has only "Fortsett". Maestro grants permissions at launch, so no prompt follows.
+- tapOn: "Ikke nå|Fortsett"

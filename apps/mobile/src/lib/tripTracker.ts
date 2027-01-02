@@ -1607,14 +1607,16 @@ async function getMotionPermissionStatus(): Promise<MotionPermissionStatus> {
 }
 
 export async function requestPermissions(): Promise<boolean> {
+  // Location first: the dialog in _layout.tsx explains that prompt, so it must
+  // be the next thing the user sees.
+  const fgStatus = await Location.getForegroundPermissionsAsync();
+  const fg =
+    fgStatus.status === "granted" ? fgStatus : await Location.requestForegroundPermissionsAsync();
+
   const { status: notifStatus } = await Notifications.getPermissionsAsync();
   if (notifStatus !== "granted") {
     await Notifications.requestPermissionsAsync();
   }
-
-  const fgStatus = await Location.getForegroundPermissionsAsync();
-  const fg =
-    fgStatus.status === "granted" ? fgStatus : await Location.requestForegroundPermissionsAsync();
 
   const snapshot = await loadSnapshot();
   try {
