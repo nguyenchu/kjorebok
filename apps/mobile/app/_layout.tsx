@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Stack, router, useSegments } from "expo-router";
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
@@ -52,23 +52,26 @@ function TrackingBootstrap() {
         return;
       }
 
+      const requestAccess = () => {
+        AsyncStorage.setItem("tracking_rationale_shown", "1").catch(() => {});
+        ensureTrackingConfigured().catch(() => {});
+      };
+
       Alert.alert(
         "Automatisk turregistrering",
         "Kjørebok bruker GPS til å oppdage når du starter og avslutter en kjøretur — helt automatisk, uten at du trenger å gjøre noe.\n\nLokasjonen din brukes til å registrere turer og finne adresser og stedsnavn, aldri til reklame.",
-        [
-          {
-            text: "Gi tillatelse",
-            onPress: () => {
-              AsyncStorage.setItem("tracking_rationale_shown", "1").catch(() => {});
-              ensureTrackingConfigured().catch(() => {});
-            },
-          },
-          {
-            text: "Ikke nå",
-            style: "cancel",
-            onPress: () => AsyncStorage.setItem("tracking_rationale_shown", "1").catch(() => {}),
-          },
-        ]
+        // Apple wants a single, neutral button that leads to the system prompt,
+        // where the user can decline. Google wants a way to decline here.
+        Platform.OS === "ios"
+          ? [{ text: "Fortsett", onPress: requestAccess }]
+          : [
+              { text: "Gi tillatelse", onPress: requestAccess },
+              {
+                text: "Ikke nå",
+                style: "cancel",
+                onPress: () => AsyncStorage.setItem("tracking_rationale_shown", "1").catch(() => {}),
+              },
+            ]
       );
     }, 1200);
 
