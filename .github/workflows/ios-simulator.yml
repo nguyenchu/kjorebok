@@ -1,0 +1,128 @@
+name: iOS-simulatorbygg
+
+# Bygger iOS-appen for simulatoren, og sjekker at den starter.
+# Vanlig CI bygger ikke Swift-koden, så dette fanger feil i den før et
+# EAS-bygg. Trenger ingen Apple-konto, signering eller hemmeligheter.
+#
+# Appen kan ikke installeres på en ekte iPhone. Se docs/eas-testbygg.md.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/ios-simulator.yml
+      - apps/mobile/app.json
+      - apps/mobile/app.config.ts
+      - apps/mobile/package.json
+      - apps/mobile/modules/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build for iOS simulator
+    # macos-26 has Xcode 26, which Apple requires for App Store uploads.
+    runs-on: macos-26
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 10.32.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate the native iOS project
+        working-directory: apps/mobile
+        run: pnpm exec expo prebuild --platform ios --no-install
+
+      - name: Install pods
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      # Release embeds the JS, so the app runs without Metro. The generic
+      # destination builds for both Apple silicon and Intel Macs.
+      - name: Build
+        working-directory: apps/mobile/ios
+        env:
+          EXPO_PUBLIC_API_URL: https://kjorebok.nguyenchu.com/api
+        run: |
+          workspace=$(find . -maxdepth 1 -name '*.xcworkspace' | head -1)
+          xcodebuild \
+            -quiet \
+            -workspace "$workspace" \
+            -scheme "$(basename "$workspace" .xcworkspace)" \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package the app
+        working-directory: apps/mobile/ios
+        run: |
+          app=$(find build/Build/Products/Release-iphonesimulator -maxdepth 1 -name '*.app' | head -1)
+          if [ -z "$app" ]; then
+            echo "::error::xcodebuild produced no .app"
+            exit 1
+          fi
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/kjorebok-simulator.zip"
+          echo "APP_PATH=$PWD/$app" >> "$GITHUB_ENV"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v6
+        with:
+          name: kjorebok-ios-simulator
+          path: ${{ runner.temp }}/kjorebok-simulator.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Check that the app starts
+        run: |
+          udid=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid // empty')
+          if [ -z "$udid" ]; then
+            echo "::error::No iPhone simulator on the runner"
+            exit 1
+          fi
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$APP_PATH"
+          pid=$(xcrun simctl launch "$udid" com.nguyenchu.kjorebok | awk '{print $NF}')
+          sleep 20
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/kjorebok-start.png"
+          # Simulator apps are ordinary processes on the Mac.
+          if ! kill -0 "$pid"; then
+            echo "::error::The app crashed within 20 seconds of starting"
+            exit 1
+          fi
+
+      - name: Upload the screenshot
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: kjorebok-ios-screenshot
+          path: ${{ runner.temp }}/kjorebok-start.png
+          if-no-files-found: ignore
+          retention-days: 14

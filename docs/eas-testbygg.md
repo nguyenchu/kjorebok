@@ -1,6 +1,6 @@
 # Testbygg for batterisparing og turstart
 
-Denne instruksen gjelder batterisparingen og turstarten fra PR #10–#13 (hvile med geofence, bevegelsessensor, Bluetooth-turstart og iOS-snarveien). Alt ligger i `main`. Delene har native-kode som CI ikke bygger, så det første ekte testsignalet er et bygg for telefonen. Android bygges med EAS. iOS kan bygges lokalt i Xcode på en Mac, eller med EAS.
+Denne instruksen gjelder batterisparingen og turstarten fra PR #10–#13 (hvile med geofence, bevegelsessensor, Bluetooth-turstart og iOS-snarveien). Alt ligger i `main`. Delene har native-kode. CI sjekker bare at iOS-delen bygger og starter i simulatoren, så det første ekte testsignalet er et bygg for telefonen. Android bygges med EAS. iOS kan bygges lokalt i Xcode på en Mac, eller med EAS.
 
 Bygg fra `main`.
 
@@ -72,6 +72,14 @@ corepack pnpm build:ios:preview
 
 - iOS kjører prebuild på EAS. Config pluginen `modules/car-shortcut/plugin/withCarShortcut.js` legger da Snarveier-handlingene inn i app-målet.
 - Vil du sjekke pluginen før du laster opp, kan du kjøre `npx expo prebuild --platform ios --no-install`, se at `ios/*/KjorebokCarIntents.swift` finnes, og så slette `ios/` igjen. Mappa er ignorert av git.
+
+### Simulatorbygg på GitHub (gratis, uten Apple-konto)
+
+Workflowen «iOS-simulatorbygg» bygger appen i Release og sjekker at den starter. Den kjører på PR-er som endrer de lokale modulene, `app.json`, `app.config.ts` eller `package.json` i mobilappen, og kan startes for hånd fra Actions-fanen.
+
+- Appen og et skjermbilde ligger som artefakter på kjøringen i 14 dager.
+- På en Mac med Xcode: pakk ut `kjorebok-simulator.zip` og dra appen inn i en åpen simulator.
+- Bygget kan ikke installeres på en iPhone, og bakgrunnssporing må fortsatt testes på en ekte telefon.
 
 ## 4. Hvis bygget feiler
 
